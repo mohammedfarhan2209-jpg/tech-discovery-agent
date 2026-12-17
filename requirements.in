@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+langgraph
+sqlalchemy
+pgvector
+psycopg[binary]
+pydantic-settings
+pytest
+httpx
+ruff
+langsmith

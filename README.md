@@ -1,0 +1,35 @@
+# Tech Discovery Agent
+
+Phase 1 provides an offline evidence-routing lab. The React client calls a local FastAPI service. Each simulation runs a fresh LangGraph state machine over synthetic records with tracing disabled. It requests the original source, seeks independent support and stops after two lookups. Conflicts trigger review. Ready for analysis means the example passed a provenance check only.
+
+No live ingestion, model inference, persistent writes, scheduling or publication is active. See [design and roadmap](docs/phase-0.md) and [foundation notes](docs/foundation.md).
+
+## Local setup
+
+Tested with Python 3.12, uv, Node 24 and npm 11. From the project root run the following commands.
+
+```sh
+python3 -m venv .venv
+uv pip sync --require-hashes requirements.lock
+(cd frontend && npm ci --ignore-scripts && npm run build)
+.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8011 --no-access-log
+```
+
+Visit http://127.0.0.1:8011 on the same computer. Keep this unauthenticated development service on loopback. Restart it after the first frontend build. The simulation works without database credentials.
+
+## Validation
+
+```sh
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check backend tests
+(cd frontend && npm test && npm run build)
+docker compose config -q
+```
+
+With the local service running, use a Python environment with Playwright and system Chromium at /usr/bin/chromium to run `python3 tests/browser_smoke.py`. This optional browser check uses the existing development computer's tooling.
+
+## Optional local database
+
+For a new installation only, run `sh bootstrap.sh` from the project root with Docker Compose and OpenSSL available. This creates local secrets, initializes the database and applies migration 001. Never rerun on an existing installation. Start an initialized instance with `docker compose up -d --wait database`. Leave inference disabled.
+
+Run `PYTHONPATH=. .venv/bin/python tests/database_smoke.py` to check the restricted account and vector distance in a rolled-back transaction. The API health check reports database readiness separately from simulation availability.

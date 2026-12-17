@@ -1,0 +1,12 @@
+.venv/
+.env*
+*.pem
+*.key
+secrets/
+*.log
+*.db
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/

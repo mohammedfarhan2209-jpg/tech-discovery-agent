@@ -1,0 +1,150 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f4f6fa;
+  color: #17243a;
+  font: 16px system-ui;
+}
+header,
+h2,
+.run,
+.step,
+.note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  background: white;
+  padding: 20px 5%;
+  font-weight: 700;
+  border-bottom: 1px solid #dde3ed;
+}
+header svg,
+label {
+  color: #315bcc;
+}
+small {
+  margin-left: auto;
+  background: #edf2ff;
+  color: #3153a5;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-weight: 500;
+}
+main {
+  max-width: 1010px;
+  padding: 6vh 24px;
+  margin: auto;
+}
+label {
+  font: 600 12px monospace;
+  letter-spacing: 1.4px;
+}
+h1 {
+  font-size: clamp(36px, 5vw, 54px);
+  letter-spacing: -2px;
+  margin: 10px 0;
+}
+p {
+  color: #56677d;
+  margin: 0;
+  line-height: 1.55;
+}
+section {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin: 32px 0 20px;
+}
+article,
+aside {
+  border-radius: 20px;
+  padding: 30px;
+  background: white;
+  border: 1px solid #dfe4ee;
+}
+h2 {
+  font-size: 19px;
+  margin: 0 0 24px;
+}
+button {
+  font: 600 15px system-ui;
+  width: 100%;
+  padding: 16px;
+  background: white;
+  border: 1px solid #d8dfeb;
+  border-radius: 11px;
+  text-align: left;
+  margin-bottom: 10px;
+  color: inherit;
+  cursor: pointer;
+}
+button:hover,
+button[aria-pressed="true"] {
+  border-color: #416ae0;
+  background: #f0f5ff;
+}
+span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 5px;
+  color: #536379;
+}
+.run,
+.run:hover {
+  background: #305ad3;
+  color: white;
+  justify-content: center;
+  margin: 10px 0 0;
+}
+aside {
+  background: #13223b;
+  color: white;
+  display: flex;
+  flex-direction: column;
+}
+aside svg,
+aside label {
+  color: #65dfc8;
+}
+.step {
+  padding: 17px 0;
+  border-bottom: 1px solid #304058;
+  font-size: 15px;
+}
+footer {
+  margin-top: auto;
+  padding-top: 32px;
+}
+footer p {
+  color: #d6e1f4;
+  margin-top: 7px;
+}
+.note {
+  font-size: 13px;
+}
+svg {
+  flex-shrink: 0;
+}
+@media (max-width: 720px) {
+  section {
+    grid-template-columns: 1fr;
+  }
+  article,
+  aside {
+    padding: 20px;
+  }
+  header {
+    font-size: 14px;
+  }
+  small {
+    font-size: 11px;
+  }
+  main {
+    padding: 32px 16px;
+  }
+}
