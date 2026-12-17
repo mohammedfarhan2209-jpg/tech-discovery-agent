@@ -2,7 +2,7 @@
 
 Phase 1 provides an offline evidence-routing lab. The React client calls a local FastAPI service. Each simulation runs a fresh LangGraph state machine over synthetic records with tracing disabled. It requests the original source, seeks independent support and stops after two lookups. Conflicts trigger review. Ready for analysis means the example passed a provenance check only.
 
-No live ingestion, model inference, persistent writes, scheduling or publication is active. See [design and roadmap](docs/phase-0.md) and [foundation notes](docs/foundation.md).
+Phase 2 adds a [manual discovery engine](docs/discovery.md). The evidence lab still uses synthetic data. Model inference, automatic scheduling and publication are disabled. See [design and roadmap](docs/phase-0.md) and [foundation notes](docs/foundation.md).
 
 ## Local setup
 

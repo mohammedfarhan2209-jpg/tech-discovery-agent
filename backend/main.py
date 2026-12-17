@@ -9,6 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db
+from .discovery.status import report
 from .graph import Scenario, simulate
 
 
@@ -56,6 +57,8 @@ def health():
 def simulation(case: Scenario):
     return simulate(case)
 
+
+app.get("/api/discovery/status")(report)
 
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
 if dist.is_dir():
