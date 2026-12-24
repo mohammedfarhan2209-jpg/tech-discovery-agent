@@ -18,6 +18,7 @@ FEEDS = {
     "cs.SE": "Software",
 }
 ROOTS = {
+    "papers": "https://export.arxiv.org",
     "arxiv": "https://rss.arxiv.org",
     "github": "https://api.github.com",
     "hn": "https://hacker-news.firebaseio.com",

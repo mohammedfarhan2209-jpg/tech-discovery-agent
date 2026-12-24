@@ -33,3 +33,5 @@ With the local service running, use a Python environment with Playwright and sys
 For a new installation only, run `sh bootstrap.sh` from the project root with Docker Compose and OpenSSL available. This creates local secrets, initializes the database and applies migration 001. Never rerun on an existing installation. Start an initialized instance with `docker compose up -d --wait database`. Leave inference disabled.
 
 Run `PYTHONPATH=. .venv/bin/python tests/database_smoke.py` to check the restricted account and vector distance in a rolled-back transaction. The API health check reports database readiness separately from simulation availability.
+
+See [Phase 3 architecture and local model trial](docs/intelligence.md). The trial runs separately from the synthetic evidence lab.

@@ -31,12 +31,20 @@ class Fetch:
         for attempt in range(3):
             if (
                 self.count
-                >= {"hn": 30, "github": 6, "arxiv": 6, "crossref": 3}[self.name]
+                >= {"papers": 6, "hn": 30, "github": 6, "arxiv": 6, "crossref": 3}[
+                    self.name
+                ]
             ):
                 raise Deferred
             if self.count:
                 time.sleep(
-                    {"arxiv": 3.2, "github": 2, "hn": 0.25, "crossref": 2}[self.name]
+                    {
+                        "papers": 3.2,
+                        "arxiv": 3.2,
+                        "github": 2,
+                        "hn": 0.25,
+                        "crossref": 2,
+                    }[self.name]
                 )
             self.count += 1
             try:

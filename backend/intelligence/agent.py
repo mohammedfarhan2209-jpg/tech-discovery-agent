@@ -1,0 +1,121 @@
+from typing import TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
+
+from .policy import (
+    Evaluation,
+    Finding,
+    eligible,
+    norm,
+    preflight,
+    quoted,
+    score,
+    suspect,
+)
+
+
+class State(TypedDict, total=False):
+    docs: list
+    trace: list[str]
+    decision: str
+    reason: str
+    finding: Finding
+    evaluation: Evaluation
+    scores: dict
+
+
+def stop(reason, decision="review"):
+    return {"decision": decision, "reason": reason}
+
+
+def build(research, infer, now, threshold):
+    if not 0 <= threshold <= 100:
+        raise ValueError
+
+    def verify(s):
+        primary = s["docs"][0]
+        issue = preflight(primary, now)
+        if issue:
+            return stop(issue, "reject" if issue in ("stale", "routine") else "review")
+        if primary.kind != "primary":
+            return stop("primary evidence unavailable")
+        return {}
+
+    def investigate(s):
+        primary = s["docs"][0]
+        finding = infer(Finding, [primary], now)
+        if not quoted(finding.support, primary.body) or suspect(
+            finding.model_dump_json()
+        ):
+            return stop("unsupported summary")
+        if finding.novelty == "routine":
+            return stop("routine", "reject")
+        return {"finding": finding}
+
+    def corroborate(s):
+        p = s["docs"][0]
+        studies = research(p)
+        if any(x.kind == "conflict" and x.date <= now for x in studies):
+            return stop("conflicting evidence")
+        independent = [x for x in studies if eligible(p, x, now)]
+        if not independent:
+            return stop("no independent replication")
+        return {"docs": [p, independent[0]]}
+
+    def compare(s):
+        f = s["finding"]
+        if any(
+            norm(v) in ("unknown", "n/a", "none", "not specified")
+            for v in f.model_dump().values()
+        ):
+            return stop("incomplete comparison")
+        if norm(f.baseline) not in norm(s["docs"][0].body):
+            return stop("baseline missing from primary")
+        evaluation = infer(Evaluation, s["docs"], now)
+        try:
+            scores = score(evaluation, s["docs"])
+        except ValueError as exc:
+            return stop(str(exc))
+        return {"scores": scores, "evaluation": evaluation}
+
+    def decide(s):
+        if s["scores"]["overall"] < threshold:
+            return stop("below threshold", "reject")
+        return stop("passed evidence and score checks", "publish")
+
+    graph = StateGraph(State)
+    nodes = {
+        "verify": verify,
+        "research": investigate,
+        "corroborate": corroborate,
+        "compare_and_score": compare,
+        "decide": decide,
+    }
+
+    def wrap(name, fn):
+        def step(s):
+            return {**fn(s), "trace": [*s["trace"], name]}
+
+        return step
+
+    def route(target):
+        return lambda s: END if s.get("decision") else target
+
+    previous = START
+    for name, fn in nodes.items():
+        graph.add_node(name, wrap(name, fn))
+        if previous == START:
+            graph.add_edge(START, name)
+        else:
+            graph.add_conditional_edges(previous, route(name))
+        previous = name
+    graph.add_edge(previous, END)
+    return graph.compile()
+
+
+@tracing_context(enabled=False)
+def assess(primary, research, infer, now, threshold=75):
+    return build(research, infer, now, threshold).invoke(
+        {"docs": [primary], "trace": []}
+    )
