@@ -28,6 +28,18 @@ def check():
             return [r for r in list_reports(db, kind, 5, cid - 1) if r["id"] == cid]
 
         assert db.execute("SELECT pg_try_advisory_xact_lock(8391201)").fetchone()[0]
+        # Fixture-only cooldowns inside this rollback transaction. No network calls.
+        db.execute("UPDATE source_state SET resume_at=NULL")
+        batch = pending(db, 5)
+        if len({row[1] for row in pending(db, 500)}) >= 4:
+            assert len({row[1] for row in batch[:4]}) == 4
+        for source in {row[1] for row in batch}:
+            assert all(row[1] == source for row in pending(db, 5, source))
+        db.execute(
+            "UPDATE source_state SET resume_at=now()+interval '1 hour' WHERE name='github'"
+        )
+        assert not pending(db, 5, "github")
+        db.execute("UPDATE source_state SET resume_at=NULL WHERE name='github'")
         cid = db.execute("""SELECT min(candidate_id) FROM observations
         WHERE candidate_id NOT IN (SELECT candidate_id FROM assessments)""").fetchone()[
             0

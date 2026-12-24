@@ -77,3 +77,15 @@ Local read-only endpoints support pagination with an exclusive candidate ID curs
 Run `PYTHONPATH=. .venv/bin/python tests/signals_smoke.py` on a development database containing unassessed observations to test cooldown, promotion and withdrawal inside a rollback-only transaction.
 
 The expanded local trial also used [BERT](https://arxiv.org/abs/1810.04805v1) and [ResNet](https://arxiv.org/abs/1512.03385v1). Qwen3 classified all four first-version papers as advances. All four were emerging signals and none passed verification. The test deliberately withholds corroboration. It cannot measure precision, recall or how well the agent predicts adoption. The frozen paper dates constrain inputs but the model may have encountered later material during training.
+
+## Software research and evidence quality
+
+The manual runner accepts an optional source filter, for example `python -m backend.intelligence.runner --provider llama --source github --limit 1`. Without a filter, the queue interleaves sources, favors less recently assessed sources within each round and skips sources with active cooldowns. A due emerging signal still receives priority. These are batch selection rules, not timers.
+
+For GitHub project leads the agent checks public metadata against the stored ID, name, owner, URL and creation timestamp. It excludes the owner's namespace and rejects redirects. Project creation alone cannot establish a product release. No repository files are retrieved or executed. Release research currently targets the approved Ollama release feed. It verifies the ID, tag, URL, publication date and stable status, screens maintenance notes and compares normalized lines with the closest earlier stable version found among up to 20 records. Repeated notes stay under review. A wording change is not technical corroboration. The earlier release is from the same publisher and does not count as an independent study.
+
+Software signals require a quoted capability statement or quantified comparison. Short changelog fragments can still be genuine innovations, but stay under review without stronger evidence. Extraordinary claims and suspicious instructions are held before inference. The quantitative gate requires a named comparator, number, recognized unit and comparison wording before the second model call. Missing data leads to review. Each scoring axis needs at least two distinct excerpts. These conservative English heuristics may miss qualitative breakthroughs and do not establish causal validity or commercial demand.
+
+### Validation limits
+
+A live check matched project metadata and an official release. The previous-version comparison was tested with fixtures. A separate local model trial using the release snapshot omitted independent evidence. A sparse synthetic scoring exercise returned all twelve indicators but failed the replication check. Neither exercise changed live candidate decisions. Use `python -m pytest -q` for offline cases and `PYTHONPATH=. python tests/signals_smoke.py` to test source rotation and cooldowns inside a rolled-back database transaction.

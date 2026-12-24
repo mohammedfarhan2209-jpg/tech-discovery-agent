@@ -99,6 +99,12 @@ def preflight(doc, now):
         re.IGNORECASE,
     ):
         return "routine"
+    if re.search(
+        r"\b(?:guaranteed (?:returns|profits|success)|zero risk|100% (?:accurate|secure|effective)|unlimited free energy|perpetual motion)\b",
+        doc.title + " " + doc.body,
+        re.IGNORECASE,
+    ):
+        return "extraordinary claim requires review"
     if not doc.authors or not doc.body:
         return "metadata only"
     return None
@@ -134,7 +140,34 @@ def eligible(p, d, now):
     )
 
 
-def score(e, docs):
+def measured_comparison(text, baseline):
+    """Require a named comparator and quantified outcome in one sentence."""
+    if len(norm(baseline)) < 3:
+        return False
+    return any(
+        re.search(
+            r"(?<![\w-])" + re.escape(norm(baseline)) + r"(?![\w-])", norm(sentence)
+        )
+        and not re.search(
+            r"\b(?:might|could|would|hypothetical|predicted|forecast|estimated|targeting|expected|not|never|failed)\b",
+            sentence,
+            re.IGNORECASE,
+        )
+        and re.search(
+            r"(?<![\w.])\d+(?:[.]\d+)?\s*(?:%|×|x\b|ms\b|seconds?\b|watts?\b|points?\b|tokens/s\b|fps\b)",
+            sentence,
+            re.IGNORECASE,
+        )
+        and re.search(
+            r"\b(?:than|versus|vs|over|compared|faster|lower|higher|outperform\w*|improv\w*|reduc\w*|gain\w*)\b",
+            sentence,
+            re.IGNORECASE,
+        )
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
+    )
+
+
+def score(e, docs, baseline):
     if e.conflict or set(e.indicators) != {k for keys in AXES.values() for k in keys}:
         raise ValueError("incomplete or conflicting assessment")
     kind, sentences = matches(docs[0].title, docs[1].body)
@@ -145,6 +178,12 @@ def score(e, docs):
         for sentence in sentences
     ):
         raise ValueError("ambiguous confirmation")
+    if not measured_comparison(e.indicators["measured_gain"].excerpt, baseline):
+        raise ValueError("unquantified gain")
+    if any(
+        len({norm(e.indicators[k].excerpt) for k in keys}) < 2 for keys in AXES.values()
+    ):
+        raise ValueError("single excerpt for axis")
     if len({norm(x.excerpt) for x in e.indicators.values()}) < 4:
         raise ValueError("reused evidence")
     for key, item in e.indicators.items():
@@ -157,6 +196,26 @@ def score(e, docs):
         for axis, keys in AXES.items()
     }
     return {**axes, "overall": sum(axes.values()) / 3}
+
+
+def software_signal(doc, finding):
+    """An isolated version bump or component name cannot establish a capability."""
+    if not doc.url.startswith("https://github.com/"):
+        return True
+    support = finding.support
+    if re.search(
+        r"\b(?:will|planned|might|not|never|experimental proposal|upcoming|could)\b",
+        support,
+        re.IGNORECASE,
+    ):
+        return False
+    return measured_comparison(support, finding.baseline) or bool(
+        re.search(
+            r"\b(?:enables?|allows?|now supports?|introduces?|adds? support for)\s+(?:[\w-]+\s+){2,}[\w-]+",
+            support,
+            re.IGNORECASE,
+        )
+    )
 
 
 def classification(result):
@@ -177,6 +236,7 @@ def classification(result):
         and f
         and f.novelty in {"advance", "new"}
         and quoted(f.support, docs[0].body)
+        and software_signal(docs[0], f)
         and all(
             norm(x) not in {"unknown", "not specified", "none", "n/a"}
             for x in (f.change, f.explanation, f.mechanism)

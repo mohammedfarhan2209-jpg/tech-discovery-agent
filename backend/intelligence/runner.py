@@ -14,9 +14,10 @@ from ..discovery.network import Deferred, Fetch
 from ..main import settings
 from .agent import assess, stop
 from .model import Local
-from .policy import Finding, classification, score_explanation
+from .policy import Finding, classification, preflight, score_explanation
 from .queue import pending
 from .research import followup, primary
+from .software import compare_release, maintenance
 
 
 def digest(value):
@@ -88,6 +89,17 @@ def analyze(row, tools, model, now, threshold, previous=None):
     doc = primary(row, tools)
     if not doc:
         return stop("no supported primary source")
+    comparison = None
+    if row[0] == "github" and doc.kind == "primary" and not preflight(doc, now):
+        if maintenance(doc.body):
+            return {**stop("routine maintenance", "reject"), "docs": [doc]}
+        comparison = compare_release(doc, tools)
+        if comparison and comparison["repeated_lines"] == comparison["current_lines"]:
+            return {
+                **stop("repeated release notes"),
+                "docs": [doc],
+                "release_comparison": comparison,
+            }
     history = previous or {}
 
     def infer(schema, docs, cutoff):
@@ -102,11 +114,13 @@ def analyze(row, tools, model, now, threshold, previous=None):
         return model(schema, docs, cutoff)
 
     result = assess(doc, lambda p: followup(p, tools), infer, now, threshold)
+    if comparison:
+        result["release_comparison"] = comparison
     result["primary_hash"] = digest(doc.model_dump(mode="json"))
     return result
 
 
-def batch(provider, limit=1):
+def batch(provider, limit=1, source=None):
     if not 1 <= limit <= 5:
         raise ValueError
     with (
@@ -123,7 +137,7 @@ def batch(provider, limit=1):
         if not db.execute("SELECT pg_try_advisory_lock(8391201)").fetchone()[0]:
             raise RuntimeError("scan in progress")
         tools = Tools(db, client)
-        for cid, *row, previous in pending(db, limit):
+        for cid, *row, previous in pending(db, limit, source):
             model = Local(provider)
             now = datetime.now(UTC)
             try:
@@ -141,7 +155,7 @@ def batch(provider, limit=1):
                 print(
                     json.dumps({"id": cid, "deferred": type(err).__name__}), flush=True
                 )
-                if isinstance(err, (Deferred, httpx.ConnectError)):
+                if isinstance(err, httpx.ConnectError):
                     break
                 continue
             data = report(result, settings.threshold)
@@ -174,5 +188,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--provider", choices=("ollama", "llama"), default="llama")
     parser.add_argument("--limit", type=int, default=1)
+    parser.add_argument("--source", choices=("github", "arxiv", "hn", "crossref"))
     args = parser.parse_args()
-    batch(args.provider, args.limit)
+    batch(args.provider, args.limit, args.source)

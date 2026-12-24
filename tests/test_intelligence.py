@@ -11,7 +11,7 @@ from backend.intelligence.runner import report
 
 now = datetime(2025, 1, 3, tzinfo=UTC)
 passages = [
-    "TestChip beats OldChip in laboratory testing.",
+    "TestChip is 20% faster than OldChip in laboratory testing.",
     "Five labs asked to test the device.",
     "Three existing products accept the chip.",
     "Manufacturing capacity doubled in a pilot.",
@@ -369,3 +369,68 @@ def test_read_only_reports(monkeypatch):
         assert client.get(base + "review").status_code == 422
         assert client.get(base + "verified?limit=101").status_code == 422
         assert client.post(base + "emerging").status_code == 405
+
+
+def test_no_scoring_call_when_numbers_missing():
+    from unittest.mock import Mock
+
+    doc = a.model_copy(
+        update={"body": "TestChip is faster than OldChip in some experiments."}
+    )
+    infer = Mock(return_value=finding.model_copy(update={"support": doc.body}))
+    assert (
+        assess(doc, lambda _: [b], infer, now)["reason"]
+        == "missing quantified comparison"
+    )
+    infer.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "OldChip version 3 is faster.",
+        "OldChip improved in 2020.",
+        "20% better than OtherChip.",
+        "20% faster than OldChipPlus.",
+        "We could be 50% faster than OldChip.",
+        "We did not improve over OldChip by 50%.",
+        "OldChip released. Another project was 40% faster.",
+    ],
+)
+def test_unrelated_numbers(text):
+    from backend.intelligence.policy import measured_comparison
+
+    assert not measured_comparison(text, "OldChip")
+
+
+def test_one_quote_per_axis_is_insufficient():
+    e = evaluate()
+    for key in AXES["opportunity"]:
+        e.indicators[key].excerpt = passages[0]
+    assert run(e)["reason"] == "single excerpt for axis"
+
+
+@pytest.mark.parametrize(
+    ("sentence", "expected"),
+    [
+        ("runtime: draft the next block behind a lone verification", "review"),
+        ("library: version bump for recent driver", "review"),
+        ("Runtime will introduce native offline image processing.", "review"),
+        ("Runtime now supports native offline image processing.", "emerging"),
+        ("Runtime is 20% faster than OldChip.", "emerging"),
+    ],
+)
+def test_release_signal_needs_concrete_support(sentence, expected):
+    release = a.model_copy(
+        update={
+            "body": sentence,
+            "url": "https://github.com/example/project/releases/tag/v1",
+        }
+    )
+    result = assess(
+        release,
+        lambda _: [],
+        lambda *_: finding.model_copy(update={"support": sentence}),
+        now,
+    )
+    assert report(result)["classification"] == expected

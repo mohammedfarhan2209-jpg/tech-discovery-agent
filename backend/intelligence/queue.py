@@ -14,7 +14,7 @@ LATEST = """WITH latest AS (
 ) """
 
 
-def pending(db, limit):
+def pending(db, limit, source=None):
     # Interleave overdue signals with new work. Give a due signal first place.
     return db.execute(
         LATEST
@@ -24,7 +24,8 @@ def pending(db, limit):
         coalesce(l.report->>'classification'='emerging',false) AS signal
       FROM candidates c LEFT JOIN latest l ON c.id=l.candidate_id
       JOIN LATERAL (
-         SELECT * FROM observations WHERE candidate_id=c.id
+         SELECT * FROM observations WHERE candidate_id=c.id AND (%s::text IS NULL OR source=%s)
+         AND NOT EXISTS (SELECT 1 FROM source_state st WHERE st.name=observations.source AND st.resume_at>now())
          ORDER BY CASE source WHEN 'arxiv' THEN 0 WHEN 'github' THEN 1 ELSE 2 END,
                   event_time DESC,external_id LIMIT 1
       ) o ON true
@@ -33,10 +34,20 @@ def pending(db, limit):
             SELECT 1 FROM observations obs JOIN scan_runs r ON r.id=obs.run_id
             WHERE obs.candidate_id=c.id AND r.finished>l.evaluated_at)))
     )
-    SELECT id,source,external_id,title,url,event_time,report FROM work
-    ORDER BY row_number() OVER (PARTITION BY signal ORDER BY evaluated_at NULLS FIRST,id),
+    , activity AS (
+        SELECT obs.source, max(a.evaluated_at) AS last_assessed
+        FROM assessments a JOIN observations obs ON a.candidate_id=obs.candidate_id
+        GROUP BY obs.source
+    ), ranked AS (
+        SELECT work.*,last_assessed,
+           row_number() OVER (PARTITION BY signal,source ORDER BY evaluated_at NULLS FIRST,
+             CASE WHEN external_id LIKE 'release-%%' THEN 0 ELSE 1 END,id) AS position
+        FROM work LEFT JOIN activity USING (source)
+    )
+    SELECT id,source,external_id,title,url,event_time,report FROM ranked
+    ORDER BY row_number() OVER (PARTITION BY signal ORDER BY position,last_assessed NULLS FIRST, evaluated_at NULLS FIRST,id),
              signal DESC LIMIT %s""",
-        (limit,),
+        (source, source, limit),
     ).fetchall()
 
 
@@ -48,7 +59,7 @@ def list_reports(db, kind, limit, after):
         SELECT c.id,c.title,c.category,l.evaluated_at,
           CASE WHEN l.decision='review' THEN l.evaluated_at+interval '24 hours' END AS retry_eligible_at,
           l.report->>'classification' AS classification,l.report->>'reason' AS reason,
-          l.report->'finding' AS analysis,l.report->'evidence' AS evidence,
+          l.report->'release_comparison' AS release_comparison,l.report->'finding' AS analysis,l.report->'evidence' AS evidence,
           CASE WHEN l.decision='publish' THEN l.report->'scores' END AS scores,
           CASE WHEN l.decision='publish' THEN l.report->'evaluation' END AS reasoning,
           CASE WHEN l.decision='publish' THEN l.report->'score_explanation' END AS score_explanation,

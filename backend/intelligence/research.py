@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 
 from .policy import Document, norm
 from .replication import labels, matches
+from .software import software
 
 
 def papers(body):
@@ -36,21 +37,8 @@ def primary(row, get):
                 if source == "arxiv" and norm(title) != norm(doc.title):
                     return None
                 return doc.model_copy(update={"kind": "primary"})
-    if source == "github" and re.fullmatch(r"release-\d+", key):
-        item = json.loads(get("github", "/repos/ollama/ollama/releases/" + key[8:]))
-        if (
-            item["html_url"] == url
-            and datetime.fromisoformat(item["published_at"]) == event
-            and not item["draft"]
-        ):
-            return Document(
-                url=url,
-                title=title,
-                authors=["Ollama"],
-                date=event,
-                body=re.sub(r"https?://\S+", "[link]", item["body"])[:3000],
-                kind="primary",
-            )
+    if source == "github":
+        return software(row, get)
     if source == "crossref" and re.fullmatch(r"10\.\d{4,9}/[^\s?#]+", key):
         work = json.loads(get("crossref", "/works/" + quote(key, safe="")))["message"]
         if (

@@ -7,6 +7,7 @@ from .policy import (
     Evaluation,
     Finding,
     eligible,
+    measured_comparison,
     norm,
     preflight,
     quoted,
@@ -72,9 +73,11 @@ def build(research, infer, now, threshold):
             return stop("incomplete comparison")
         if norm(f.baseline) not in norm(s["docs"][0].body):
             return stop("baseline missing from primary")
+        if not any(measured_comparison(d.body, f.baseline) for d in s["docs"]):
+            return stop("missing quantified comparison")
         evaluation = infer(Evaluation, s["docs"], now)
         try:
-            scores = score(evaluation, s["docs"])
+            scores = score(evaluation, s["docs"], f.baseline)
         except ValueError as exc:
             return stop(str(exc))
         return {"scores": scores, "evaluation": evaluation}
