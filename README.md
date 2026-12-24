@@ -43,3 +43,5 @@ The [intelligence notes](docs/intelligence.md#replication-checks-and-historical-
 After a manual assessment batch, inspect unverified findings at `GET /api/intelligence/emerging` and qualified results separately at `GET /api/intelligence/verified`. A signal has no published score. Run another batch to reassess eligible cases. See [reassessment rules and API details](docs/intelligence.md#emerging-signals-and-reassessment).
 
 Phase 3 also supports [source-specific analysis and release-note checks](docs/intelligence.md#software-research-and-evidence-quality).
+
+See [release comparison validation](docs/intelligence.md#release-comparison-validation) for how repeated changelog entries and maintenance updates are filtered.

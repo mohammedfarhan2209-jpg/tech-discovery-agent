@@ -89,3 +89,9 @@ Software signals require a quoted capability statement or quantified comparison.
 ### Validation limits
 
 A live check matched project metadata and an official release. The previous-version comparison was tested with fixtures. A separate local model trial using the release snapshot omitted independent evidence. A sparse synthetic scoring exercise returned all twelve indicators but failed the replication check. Neither exercise changed live candidate decisions. Use `python -m pytest -q` for offline cases and `PYTHONPATH=. python tests/signals_smoke.py` to test source rotation and cooldowns inside a rolled-back database transaction.
+
+### Release comparison validation
+
+The agent normalizes both sides of a comparison, discards fenced commands, link destinations, attribution and contributor sections, and keeps one copy of each prose line. It compares against the closest older stable release in the sampled page. The same page is reused within a single batch. Line indices are zero-based positions in the normalized current release. If there is overlap, only unmatched lines are passed to the model. Entirely repeated notes stay in review. If all remaining changes match maintenance rules, the agent rejects the update without running inference.
+
+A live sample of Ollama v0.40.25, v0.40.24 and v0.40.23 matched baselines v0.40.24, v0.40.23 and v0.40.22 respectively. Replaying the captured responses after normalization reduced the apparent repeated-line counts from 0, 2 and 6 to zero for all three. The remaining counts of 6, 9 and 10 describe distinct lines of prose. They do not measure the number of innovations. Wording changes can still disguise duplicates. The regression fixtures in tests/test_software.py cover these limits without requiring network access.

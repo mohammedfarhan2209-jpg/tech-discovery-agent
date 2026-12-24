@@ -50,8 +50,14 @@ class Tools:
         self.client = client
         self.fetchers = {}
         self.started = set()
+        self.release_page = None
 
     def __call__(self, name, path):
+        release_list = (
+            name == "github" and path == "/repos/ollama/ollama/releases?per_page=20"
+        )
+        if release_list and self.release_page is not None:
+            return self.release_page
         source = "arxiv" if name == "papers" else name
         if source not in self.started:
             ready = self.db.execute(
@@ -79,7 +85,10 @@ class Tools:
         if name not in self.fetchers:
             self.fetchers[name] = Fetch(name, {}, self.client, pause)
         try:
-            return self.fetchers[name](path, cache=False)
+            data = self.fetchers[name](path, cache=False)
+            if release_list:
+                self.release_page = data
+            return data
         except Deferred:
             self.started.discard(source)
             raise
@@ -100,6 +109,19 @@ def analyze(row, tools, model, now, threshold, previous=None):
                 "docs": [doc],
                 "release_comparison": comparison,
             }
+        if comparison and comparison["maintenance_only_delta"]:
+            return {
+                **stop("only maintenance changes since baseline", "reject"),
+                "docs": [doc],
+                "release_comparison": comparison,
+            }
+        if comparison:
+            lines = doc.body.splitlines()
+            doc = doc.model_copy(
+                update={
+                    "body": "\n".join(lines[i] for i in comparison["new_line_indices"])
+                }
+            )
     history = previous or {}
 
     def infer(schema, docs, cutoff):

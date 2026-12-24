@@ -60,7 +60,7 @@ def software(row, get):
         or datetime.fromisoformat(item["published_at"]) != event
     ):
         return None
-    text = re.sub(r"https?://\S+", "[link]", item["body"] or "")
+    text = item["body"] or ""
     return Document(
         url=url,
         title=title,
@@ -72,15 +72,41 @@ def software(row, get):
 
 
 def notes(body):
-    """Remove presentation markup, contributor attribution and link destinations."""
-    lines = []
-    for line in body.splitlines():
-        line = line.strip().lstrip("*- ").strip()
-        if not line or line.startswith(("#", "Full Changelog", "[link]")):
+    """Extract distinct prose lines, excluding code and GitHub attribution."""
+    lines = {}
+    fence = ""
+    credits = False
+    for raw in body.splitlines():
+        line = raw.strip()
+        if fence:
+            if line.startswith(fence) and not line.strip(fence[0]):
+                fence = ""
             continue
-        line = re.sub(r"\s+by @[\w-]+.*$", "", line)
-        lines.append(line)
-    return lines
+        marker = re.match(r"^`{3,}|^~{3,}", line)
+        if marker:
+            fence = marker[0]
+            continue
+        if line.startswith("#"):
+            credits = line.lstrip("# ").casefold() in {
+                "new contributors",
+                "contributors",
+                "acknowledgements",
+            }
+            continue
+        if credits or raw.startswith(("    ", "\t")):
+            continue
+        line = re.sub(r"^[-*+]\s+", "", line)
+        line = re.sub(
+            r"\[([^\]]+)\]\(https?://[^)]+\)", r"\1", line, flags=re.IGNORECASE
+        )
+        line = re.sub(r"\s+by @[\w-]+(?:\s+in\s+.*)?$", "", line, flags=re.IGNORECASE)
+        line = re.sub(r"https?://\S+", "", line, flags=re.IGNORECASE)
+        line = " ".join(line.replace("**", "").replace("`", "").split())
+        if not line or line.startswith(("@", "Full Changelog", "[link]")):
+            continue
+        if any(c.isalpha() for c in line):
+            lines.setdefault(line.casefold(), line)
+    return list(lines.values())
 
 
 def maintenance(body):
@@ -118,15 +144,20 @@ def compare_release(doc, get):
         return None
     date, previous = max(earlier, key=lambda x: x[0])
     prior = {line.casefold() for line in notes(previous.get("body") or "")}
-    current = notes(doc.body)
+    current = doc.body.splitlines()
     if not prior or not current:
         return None
     shared = sum(line.casefold() in prior for line in current)
+    indices = [i for i, line in enumerate(current) if line.casefold() not in prior]
+    fresh = [current[i] for i in indices]
     return {
         "baseline": previous["tag_name"],
         "url": previous["html_url"],
         "date": date.isoformat(),
         "current_lines": len(current),
         "repeated_lines": shared,
+        "new_lines": len(fresh),
+        "new_line_indices": indices,
+        "maintenance_only_delta": maintenance("\n".join(fresh)),
         "scope": "Release note overlap only. Same publisher.",
     }

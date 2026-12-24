@@ -118,3 +118,65 @@ def test_project_creation_is_metadata_only():
     get = Mock(return_value=json.dumps(item))
     result = analyze(("github", "123", name, project_url, now), get, Mock(), now, 75)
     assert result["decision"] == "review" and result["reason"] == "metadata only"
+
+
+def test_git_markdown_noise():
+    from backend.intelligence.software import notes
+
+    text = """# Changes
+* **Native** [offline mode](https://example.org) by [@dev](https://example.org/dev) in [#42](https://example.org/pr)
+* Native offline mode
+~~~shell
+example run --install
+~~~
+## New Contributors
+* @name made their first contribution
+**Full Changelog**: https://example.org/log
+## Fixes
+- Fix parser
+"""
+    assert notes(text) == ["Native offline mode", "Fix parser"]
+
+
+def test_old_feature_plus_new_maintenance():
+    old = "Enables on-device speech model inference"
+    current = f"{old} by @dev in https://example.org/pr\n* fix: stale cache"
+    earlier = release(old, 1, "v1.2.2")
+    get = Mock(side_effect=[json.dumps(release(current)), json.dumps([earlier])])
+    model = Mock()
+    result = analyze(row, get, model, now, 75)
+    assert result["decision"] == "reject"
+    assert result["release_comparison"]["new_lines"] == 1
+    model.assert_not_called()
+
+
+def test_only_new_lines_reach_inference():
+    old = "Enables on-device speech model inference"
+    fresh = "Adds support for streaming video analysis"
+    get = Mock(
+        side_effect=[
+            json.dumps(release(old + "\n" + fresh)),
+            json.dumps([release(old, 1, "v1.2.2")]),
+        ]
+    )
+    model = Mock(side_effect=RuntimeError("captured input"))
+    with pytest.raises(RuntimeError, match="captured input"):
+        analyze(row, get, model, now, 75)
+    assert model.call_args.args[1][0].body == fresh
+
+
+def test_page_cache_is_batch_local():
+    from unittest.mock import patch
+
+    from backend.intelligence.runner import Tools
+
+    db = Mock()
+    db.execute.return_value.fetchone.return_value = (True,)
+    path = "/repos/ollama/ollama/releases?per_page=20"
+    with patch("backend.intelligence.runner.Fetch") as fetch:
+        fetch.return_value.return_value = b"[]"
+        first = Tools(db, Mock())
+        assert first("github", path) == first("github", path) == b"[]"
+        assert fetch.return_value.call_count == 1
+        Tools(db, Mock())("github", path)
+        assert fetch.return_value.call_count == 2
