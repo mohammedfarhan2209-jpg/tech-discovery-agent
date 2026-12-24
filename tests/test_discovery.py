@@ -169,3 +169,13 @@ def test_bibliographic_match():
     assert publication_matches(fetch, candidate)
     work["title"] = ["Different study"]
     assert not publication_matches(fetch, candidate)
+
+
+def test_paper_alias_preserves_original_link_and_matches_exact_version():
+    paper = lead("a", "Research", "https://arxiv.org/abs/2501.10001v1", NOW)
+    link = "https://arxiv.org/pdf/2501.10001v1.pdf"
+    story = lead("b", "Headline", link, NOW)
+    other = lead("c", "Another", link.replace("v1", "v2"), NOW)
+    assert story.url == link
+    assert paper.fingerprints()[0] in story.fingerprints()
+    assert set(other.fingerprints()).isdisjoint(story.fingerprints())

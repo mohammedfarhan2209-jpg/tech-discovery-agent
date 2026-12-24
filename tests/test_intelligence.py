@@ -434,3 +434,112 @@ def test_release_signal_needs_concrete_support(sentence, expected):
         now,
     )
     assert report(result)["classification"] == expected
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "arxiv.org/pdf/2501.10001v1.pdf",
+        "arxiv.org/pdf/2501.10001v1",
+        "arxiv.org/html/2501.10001v1",
+        "doi.org/10.48550/arXiv.2501.10001v1",
+    ],
+)
+def test_hn_link_uses_fixed_paper_api(link):
+    def get(name, path):
+        assert (name, path) == ("papers", "/api/query?id_list=2501.10001v1")
+        return xml(a)
+
+    assert (
+        primary(("hn", "123", "Different headline", "https://" + link, now), get) == a
+    )
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "arxiv.org.evil.example/pdf/2501.10001",
+        "arxiv.org@evil.example/pdf/2501.10001",
+        "arxiv.org/html/2501.10001.pdf",
+        "arxiv.org/pdf/2501.10001?redirect=1",
+        "arxiv.org/pdf/2501.10001%26max_results=30",
+        "doi.org/10.48550/other.2501.10001",
+    ],
+)
+def test_hn_invalid_alias_never_fetched(link):
+    assert (
+        primary(
+            ("hn", "123", "Headline", "https://" + link, now), lambda *_: pytest.fail()
+        )
+        is None
+    )
+
+
+def test_pinned_paper_cannot_be_silently_upgraded():
+    row = ("hn", "123", "Headline", "https://arxiv.org/pdf/2501.10001v1", now)
+    assert (
+        primary(row, lambda *_: xml(a.model_copy(update={"url": a.url[:-1] + "2"})))
+        is None
+    )
+    assert (
+        followup(a, lambda *_: xml(b.model_copy(update={"url": a.url[:-1] + "2"})))
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("title", "claim", "kind"),
+    [
+        (
+            "TestChip v2.1: new design",
+            "We reproduced TestChip v2.0 results.",
+            "unconfirmed",
+        ),
+        (
+            "TestChip v2.1: new design",
+            "We reproduced TestChip v2.10 results.",
+            "unconfirmed",
+        ),
+        ("TestChip v2.1: new design", "We reproduced TestChip v2.1 results.", "study"),
+        ("TestChip 2", "We reproduced TestChip 2.1 results.", "unconfirmed"),
+        ("TestChip 2", "We reproduced TestChip results.", "unconfirmed"),
+        (
+            "TestChip 2",
+            "The results of TestChip 2 were independently reproduced.",
+            "study",
+        ),
+        ("TestChip 2", "We failed to reproduce TestChip 2 results.", "conflict"),
+        (
+            a.title,
+            "We reproduced OtherChip and hope to reproduce TestChip.",
+            "unconfirmed",
+        ),
+        (a.title, "We reproduced TestChip version 2 results.", "unconfirmed"),
+        (a.title, "We successfully replicated the findings of TestChip.", "study"),
+    ],
+)
+def test_replication_subject(title, claim, kind):
+    from backend.intelligence.replication import matches
+
+    assert matches(title, claim)[0] == kind
+
+
+def test_conflict_preserves_source_without_storing_abstract():
+    conflict = b.model_copy(
+        update={"kind": "conflict", "body": "We failed to reproduce TestChip."}
+    )
+    data = report(run(studies=[b, conflict]))
+    assert data["reason"] == "conflicting evidence"
+    assert "scores" not in data
+    assert data["evidence"][1]["url"] == conflict.url
+    assert data["evidence"][1]["kind"] == "conflict"
+    assert "body" not in data["evidence"][1]
+    assert data["evidence"][1]["body_hash"]
+
+
+def test_version_appears_in_search():
+    def lookup(name, path):
+        assert path == "/api/query?search_query=all:%22Ollama%20v1.2.3%22&max_results=8"
+        return b"<feed/>"
+
+    assert followup(a.model_copy(update={"title": "Ollama v1.2.3"}), lookup) == []

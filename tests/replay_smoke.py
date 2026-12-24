@@ -26,6 +26,32 @@ def check():
         )
         db.execute("UPDATE source_state SET resume_at=NULL WHERE name='hn'")
 
+        # A different headline and PDF path still describe the same paper.
+        original = Lead(
+            "fixture-abs",
+            "Article",
+            "https://arxiv.org/abs/2501.10001v1",
+            rows[0][4],
+            "Other",
+        )
+        store(db, run, "arxiv", original)
+        pdf = original.url.replace("/abs/", "/pdf/") + ".pdf"
+        assert not store(
+            db,
+            run,
+            "hn",
+            Lead("fixture-pdf", "Paper link", pdf, original.when, "Other"),
+        )
+        assert (
+            db.execute(
+                """SELECT candidate_id FROM observations WHERE source='hn' AND external_id='fixture-pdf'"""
+            ).fetchone()
+            == db.execute(
+                "SELECT candidate_id FROM observations WHERE source='arxiv' AND external_id=%s",
+                (original.key,),
+            ).fetchone()
+        )
+
         def fail(get, state):
             state["seen"] = [-1]
             raise ValueError("fixture failure")

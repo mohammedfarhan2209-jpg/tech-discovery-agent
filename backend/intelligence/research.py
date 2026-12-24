@@ -4,6 +4,7 @@ from datetime import datetime
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
+from ..discovery.model import paper_id
 from .policy import Document, norm
 from .replication import labels, matches
 from .software import software
@@ -29,11 +30,13 @@ def papers(body):
 
 def primary(row, get):
     source, key, title, url, event = row
-    if source in ("arxiv", "hn") and re.fullmatch(
-        r"https://arxiv.org/abs/\d{4}\.\d{4,5}(v\d+)?", url
-    ):
-        for doc in papers(get("papers", "/api/query?id_list=" + url.split("/")[-1])):
-            if doc.url == url or re.sub(r"v\d+$", "", doc.url) == url:
+    if source in ("arxiv", "hn"):
+        identifier = paper_id(url)
+        if not identifier:
+            return None
+        for doc in papers(get("papers", "/api/query?id_list=" + identifier)):
+            returned = doc.url.rsplit("/", 1)[1]
+            if identifier in (returned, returned.partition("v")[0]):
                 if source == "arxiv" and norm(title) != norm(doc.title):
                     return None
                 return doc.model_copy(update={"kind": "primary"})

@@ -45,3 +45,5 @@ After a manual assessment batch, inspect unverified findings at `GET /api/intell
 Phase 3 also supports [source-specific analysis and release-note checks](docs/intelligence.md#software-research-and-evidence-quality).
 
 See [release comparison validation](docs/intelligence.md#release-comparison-validation) for how repeated changelog entries and maintenance updates are filtered.
+
+[Paper links and version checks](docs/intelligence.md#paper-links-and-version-checks) explains how the agent resolves arXiv links from Hacker News and checks which version a study reproduced.

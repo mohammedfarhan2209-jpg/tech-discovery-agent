@@ -5,21 +5,30 @@ import re
 ACTION = re.compile(
     r"\b(?:reproduc(?:e[ds]?|ing|tion)|replicat(?:e[ds]?|ing|ion))\b", re.IGNORECASE
 )
-POSITIVE = re.compile(
-    r"\b(?:we\s+(?:(?:independently|successfully|also)\s+)*(?:replicate|reproduce)d?|(?:was|were)\s+(?:successfully\s+|independently\s+)?(?:replicated|reproduced))\b",
-    re.IGNORECASE,
-)
 NEGATIVE = re.compile(
     r"\b(?:not|never|no|cannot|unable|fail(?:ure|s|ed)?|unsuccessful(?:ly)?|contradict\w*|inconsistent|neither|without|only partially|except|couldn['’]t|didn['’]t|can['’]t)\b",
     re.IGNORECASE,
 )
 UNCERTAIN = re.compile(
-    r"\b(?:plan|aim|intend|attempt|whether|may|might|hypothesize|if|partially|but|however)\b",
+    r"\b(?:plan|aim|intend|attempt|whether|may|might|would|could|will|should|future|hypothesize|if|partially|but|however)\b",
     re.IGNORECASE,
 )
 
 
 def labels(title):
+    # A release number identifies the subject. Dropping it can turn a result
+    # for an older model into apparent confirmation of a newer one.
+    versioned = re.match(
+        r"([A-Za-z][\w-]{1,40}?(?:\s+(?:v(?:ersion\s+)?)?|-v?)[0-9]+(?:\.[0-9]+)*)"
+        r"(?=$|[\s:,])",
+        title,
+        re.IGNORECASE,
+    )
+    if versioned and (
+        any(c.isupper() for c in versioned[1][1:])
+        or re.search(r"(?:^|[ -])v(?:ersion )?\d|\.\d", versioned[1], re.IGNORECASE)
+    ):
+        return [" ".join(versioned[1].split())]
     terms = re.findall(r"\b[A-Za-z][\w-]{2,40}\b", title)
     names = [
         x
@@ -50,21 +59,25 @@ def normalize(text):
     return " ".join(text.casefold().split())
 
 
+def subject(name):
+    return r"(?<![\w-])" + re.escape(name) + r"(?![\w-]|\.\d|\s+(?:v(?:ersion\s+)?)?\d)"
+
+
 def direct_claim(sentence, names):
-    # Require a grammatical link between the replication and the named subject.
-    # A paper may mention several systems while replicating only one of them.
+    # Keep the actor, action and subject together, even in multi-clause text.
+    modifiers = r"(?:(?:independently|successfully|also)\s+)*"
+    outcome = r"(?:results|findings|performance)"
     for name in names:
-        term = r"(?<![\w-])" + re.escape(name) + r"(?![\w-])"
+        term = subject(name)
+        target = rf"(?:the\s+)?(?:{outcome}\s+(?:of|for|from)\s+)?{term}"
         if re.search(
-            r"\b(?:replicate|reproduce)d?\s+(?:the\s+)?(?:(?:results|findings|performance)\s+(?:of|for|from)\s+)?"
-            + term,
+            rf"\bwe\s+{modifiers}(?:replicate|reproduce)d?\s+{target}",
             sentence,
             re.IGNORECASE,
         ):
             return True
         if re.search(
-            term
-            + r"(?:'s)?(?:\s+(?:findings|results|performance))?\s+(?:was|were)\s+(?:successfully\s+|independently\s+)?(?:replicated|reproduced)\b",
+            rf"{target}(?:['’]s)?(?:\s+{outcome})?\s+(?:was|were)\s+{modifiers}(?:replicated|reproduced)\b",
             sentence,
             re.IGNORECASE,
         ):
@@ -79,18 +92,12 @@ def matches(title, body):
     for sentence in re.split(r"(?<=[.!?])\s+", body):
         if not ACTION.search(sentence):
             continue
-        if not any(
-            re.search(
-                r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", sentence, re.IGNORECASE
-            )
-            for name in names
-        ):
+        if not any(re.search(subject(name), sentence, re.IGNORECASE) for name in names):
             continue
         if NEGATIVE.search(sentence):
             return "conflict", []
         if (
-            POSITIVE.search(sentence)
-            and direct_claim(sentence, names)
+            direct_claim(sentence, names)
             and not UNCERTAIN.search(sentence)
             and "?" not in sentence
         ):

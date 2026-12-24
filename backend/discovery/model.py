@@ -58,6 +58,18 @@ def canonical(url):
     return u._replace(netloc=u.hostname, fragment="", query=query).geturl()
 
 
+def paper_id(url):
+    """Extract only a modern arXiv identifier. Never request the submitted URL."""
+    match = re.fullmatch(
+        r"https://(?:arxiv\.org/(?P<form>abs|pdf|html)/|doi\.org/10\.48550/(?i:arxiv)\.)"
+        r"(?P<identifier>[0-9]{4}\.[0-9]{4,5}(?:v[1-9][0-9]*)?)(?P<suffix>\.pdf)?",
+        url,
+    )
+    if not match or (match["suffix"] and match["form"] != "pdf"):
+        return None
+    return match["identifier"]
+
+
 @dataclass(frozen=True)
 class Lead:
     key: str
@@ -68,6 +80,11 @@ class Lead:
 
     def fingerprints(self):
         keys = ["url:" + self.url.removesuffix("/")]
+        identifier = paper_id(self.url)
+        if identifier:
+            canonical_key = "url:https://arxiv.org/abs/" + identifier
+            if canonical_key != keys[0]:
+                keys.append(canonical_key)
         title = " ".join(unicodedata.normalize("NFKC", self.title).casefold().split())
         if len(title) >= 32 and len(title.split()) >= 5:
             keys.append("title:" + title)

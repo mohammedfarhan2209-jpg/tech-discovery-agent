@@ -95,3 +95,15 @@ A live check matched project metadata and an official release. The previous-vers
 The agent normalizes both sides of a comparison, discards fenced commands, link destinations, attribution and contributor sections, and keeps one copy of each prose line. It compares against the closest older stable release in the sampled page. The same page is reused within a single batch. Line indices are zero-based positions in the normalized current release. If there is overlap, only unmatched lines are passed to the model. Entirely repeated notes stay in review. If all remaining changes match maintenance rules, the agent rejects the update without running inference.
 
 A live sample of Ollama v0.40.25, v0.40.24 and v0.40.23 matched baselines v0.40.24, v0.40.23 and v0.40.22 respectively. Replaying the captured responses after normalization reduced the apparent repeated-line counts from 0, 2 and 6 to zero for all three. The remaining counts of 6, 9 and 10 describe distinct lines of prose. They do not measure the number of innovations. Wording changes can still disguise duplicates. The regression fixtures in tests/test_software.py cover these limits without requiring network access.
+
+## Paper links and version checks
+
+For Hacker News leads, the agent recognizes HTTPS arXiv abstract, PDF and HTML paths and the 10.48550/arXiv DOI form on doi.org. It sends only the extracted identifier to the arXiv API. It never follows the story link or downloads the PDF. A versioned request must return the specified version. An unversioned request can return the current version.
+
+New observations retain the submitted link and share a duplicate key with the corresponding abstract URL for the same identifier. Existing records are unchanged. Separate title matching still applies. Another version of the same paper cannot count as independent replication.
+
+For titles beginning with a recognizable versioned name such as Ollama v1.2.3, the search preserves the version. The matcher checks the subject of active and passive claims. It can miss paraphrases, multiword names and alternative version formats. When conflicting evidence stops an assessment, the internal report retains the source metadata and abstract hash for review.
+
+In an offline trial, four simulated Hacker News PDF links pointed to the saved first versions of ResNet, the Transformer paper, BERT and GPT-3. The tool returned the saved metadata and abstracts in Atom format and an empty replication search. Local Qwen3 produced four emerging signals and zero verified decisions. This tests withholding scores when evidence is missing. It does not establish live search coverage or prediction accuracy.
+
+Run `python -m pytest -q` for link and claim fixtures. With a populated development database, `PYTHONPATH=. python tests/replay_smoke.py` checks that a PDF link and its abstract share a candidate and rolls back the test records.

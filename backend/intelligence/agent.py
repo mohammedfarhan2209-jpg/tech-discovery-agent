@@ -57,8 +57,9 @@ def build(research, infer, now, threshold):
     def corroborate(s):
         p = s["docs"][0]
         studies = research(p)
-        if any(x.kind == "conflict" and x.date <= now for x in studies):
-            return stop("conflicting evidence")
+        conflicts = [x for x in studies if x.kind == "conflict" and x.date <= now]
+        if conflicts:
+            return {**stop("conflicting evidence"), "docs": [p, *conflicts]}
         independent = [x for x in studies if eligible(p, x, now)]
         if not independent:
             return stop("no independent replication")
