@@ -5,6 +5,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from .policy import Document, norm
+from .replication import labels, matches
 
 
 def papers(body):
@@ -65,39 +66,16 @@ def primary(row, get):
 
 
 def followup(doc, get):
-    terms = re.findall(r"\b[A-Za-z][\w-]{3,40}\b", doc.title)
-    label = next((x for x in terms if any(c.isupper() for c in x[1:])), None)
-    if not label:
-        # Use the full title when a paper has no clearly named technique.
-        label = " ".join(re.findall(r"[A-Za-z0-9-]+", doc.title))[:160]
-        if len(label) < 10:
-            return []
-    studies = []
-    for study in papers(
-        get(
-            "papers",
-            "/api/query?search_query=all:"
-            + quote(chr(34) + label + chr(34))
-            + "&max_results=8",
-        )
-    ):
+    names = labels(doc.title)
+    if not names:
+        return []
+    query = "+OR+".join("all:" + quote('"' + name + '"') for name in names)
+    path = "/api/query?search_query=" + query + "&max_results=8"
+    results = []
+    for study in papers(get("papers", path)):
         if re.sub(r"v\d+$", "", doc.url) == re.sub(r"v\d+$", "", study.url):
             continue
-        for sentence in re.split(r"(?<=[.!?])\s+", study.body):
-            if norm(label) not in norm(sentence):
-                continue
-            if re.search(
-                r"fail(?:ed)? to (replicate|reproduce)|cannot reproduce|not reproduce|contradict",
-                sentence,
-                re.IGNORECASE,
-            ):
-                studies.append(study.model_copy(update={"kind": "conflict"}))
-                break
-            if re.search(
-                r"\b(replicated|reproduced|replicate|reproduce)\b",
-                sentence,
-                re.IGNORECASE,
-            ):
-                studies.append(study)
-                break
-    return studies
+        kind, _ = matches(doc.title, study.body)
+        if kind != "unconfirmed":
+            results.append(study.model_copy(update={"kind": kind}))
+    return results

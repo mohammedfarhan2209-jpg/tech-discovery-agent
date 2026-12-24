@@ -15,7 +15,10 @@ flowchart TD
   V -->|Missing| R[Review]
   V -->|Stale or routine| X[Reject]
   AI --> C[Check quotes and search for replication]
-  C -->|Missing or conflicting| R
+  C -->|Conflicting or insufficient| R
+  C -->|Grounded advance awaiting replication| E[Unverified emerging signal]
+  E --> H
+  E -.->|Due in a later batch| G
   C -->|Independent study found| B[Compare alternatives and score evidence]
   B -->|Incomplete| R
   B -->|Below threshold| X
@@ -48,3 +51,29 @@ Scan and analysis are separate manual commands. No recurring task or external no
 ## Trial outcome
 
 After the development workspace changed, the published Phase 2 code was restored and Phase 3 reconstructed. A new database scan collected 363 leads. Two real papers produced structured Qwen3 findings and went to review. Follow-up searches yielded no qualifying independent replication. A separate synthetic scoring test returned all twelve indicators but failed the confirmation check. No real discovery passed the publication gate. The trial demonstrates execution only. The model and thresholds still need historical evaluation.
+
+## Replication checks and historical trial
+
+The follow-up query combines up to three distinctive terms or title variants in one request. A study must name the subject of replication in a direct claim. A nearby mention of a device used as a measurement tool does not qualify. The scoring gate requires a complete confirming sentence and a replication excerpt inside it. A later explicit contradiction in the same abstract takes priority. This conservative English matcher will miss paraphrases and cannot guarantee an accurate interpretation.
+
+For the local trial, the inputs were the version-one arXiv records [Attention Is All You Need](https://arxiv.org/abs/1706.03762v1) and [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165v1). The host used each record's timestamp as the cutoff. Only that paper's original metadata and abstract were provided. No independent evidence was included, so both cases should be held for review even when the model recognizes novelty.
+
+With the local server running, use `PYTHONPATH=. .venv/bin/python tests/historical_smoke.py ../work` against the local versioned JSON records. These are private test inputs excluded from Git. To prepare them on another host, retrieve the two exact version IDs together via the arXiv Atom API subject to its rate limit, parse with `backend.intelligence.research.papers` and save each document's `model_dump_json()` as its ID plus .json. The smoke test checks title, date and version URL. Prior model training can include later events. This experiment checks source extraction and withholding, not predictive quality or recall.
+
+In the initial two-paper trial one summary passed the quotation check. After constraining support to source sentences or an unknown response, both passed. Both went to review for missing independent evidence. No historical record was inserted into the live database.
+
+## Emerging signals and reassessment
+
+A signal is an **unverified** review item. It requires an eligible primary source, an exact supporting passage, a proposed advance or new development, and an explanation, mechanism and change. A missing qualifying independent study is the only review reason eligible for this label. Contradictions, metadata-only leads and failed checks stay out of both public-facing lists. The label is a research priority, not an endorsement or significance score.
+
+The existing assessment JSON holds the label. No schema change is needed. Earlier unlabelled reviews remain internal until reassessed. Only the latest assessment per candidate is shown. A signal can later be verified, rejected or returned to ordinary review. Each manual batch interleaves due signals with other candidates, starting with the oldest due signal. A review becomes eligible after 24 hours or earlier if a new observation arrives in a completed scan. This eligibility does not start a background job. Unchanged primary documents can reuse their version-two finding with the same provider while the agent searches again. An unavailable source or model does not overwrite the last valid assessment.
+
+Local read-only endpoints support pagination with an exclusive candidate ID cursor.
+
+- GET /api/intelligence/emerging?after=0&limit=20 returns signal findings and evidence with verified false and null scores.
+- GET /api/intelligence/verified?after=0&limit=20 returns only qualifying publications. Score explanations include each indicator's contribution, strongest and weakest indicators, threshold margin and whether reducing a single rating by one would cross the threshold.
+- GET /api/discovery/status includes counts for pending, emerging, review, verified and rejected candidates. The unverified total combines the first three groups.
+
+Run `PYTHONPATH=. .venv/bin/python tests/signals_smoke.py` on a development database containing unassessed observations to test cooldown, promotion and withdrawal inside a rollback-only transaction.
+
+The expanded local trial also used [BERT](https://arxiv.org/abs/1810.04805v1) and [ResNet](https://arxiv.org/abs/1512.03385v1). Qwen3 classified all four first-version papers as advances. All four were emerging signals and none passed verification. The test deliberately withholds corroboration. It cannot measure precision, recall or how well the agent predicts adoption. The frozen paper dates constrain inputs but the model may have encountered later material during training.

@@ -1,4 +1,5 @@
 import json
+import re
 
 import httpx
 
@@ -9,7 +10,7 @@ Do not invent facts, source links, dates or benchmarks. Return a single JSON obj
 Use unknown where information is missing. Only use evidence supplied. /no_think"""
 PROMPTS = {
     Finding: "First copy one complete sentence verbatim from body into support, minimum 16 characters. Explain the technology, technical change, comparison, applications and risks briefly. Use an exact name from the text for baseline or unknown. Label business opportunities as hypotheses.",
-    Evaluation: "Compare study 1 and original 0. Mark conflict true if uncertain or contradictory. Quote study 1 verbatim confirming replication. Use values 0 (negative), 1 (weak), 2 (demonstrated), 3 (strong), 4 (replicated at scale). Give a reason, source number and verbatim excerpt of 16+ characters for each indicator. Omit unsupported keys. Indicator names: "
+    Evaluation: "Compare study 1 and original 0. Mark conflict true if uncertain or contradictory. For confirmation copy the entire sentence from study 1 naming the technology and confirming replication. Use the same sentence for the replication excerpt. Use values 0 (negative), 1 (weak), 2 (demonstrated), 3 (strong), 4 (replicated at scale). Give a reason, source number and verbatim excerpt of 16+ characters for each indicator. Omit unsupported keys. Indicator names: "
     + json.dumps(AXES),
 }
 
@@ -27,6 +28,16 @@ class Local:
             raise ValueError("inference budget")
         self.calls += 1
         fmt = schema.model_json_schema()
+        if schema is Finding:
+            sentences = [
+                s.strip()
+                for s in re.split(r"(?<=[.!?])\s+", docs[0].body)
+                if 16 <= len(s.strip()) <= 600
+            ]
+            fmt["properties"]["support"] = {
+                "type": "string",
+                "enum": [*sentences, "unknown"],
+            }
         if schema is Evaluation:
             fields = fmt["properties"]["indicators"]
             fields["properties"] = {

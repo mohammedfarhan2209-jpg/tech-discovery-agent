@@ -207,3 +207,165 @@ def test_title_fallback():
             "/api/query?search_query=all:%22Tracking%20climate%20change%22&max_results=8",
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "We could not reproduce TestChip results on a new dataset.",
+        "We reproduced OtherChip results on a new dataset.",
+        "We reproduced TestChipPlus results on a new dataset.",
+        "We reproduced TestChip results on a new dataset. We failed to reproduce TestChip at scale.",
+        "We aim to reproduce TestChip in future research.",
+        "If we reproduce TestChip, we may improve latency.",
+        "We reproduced TestChip but only partially.",
+    ],
+)
+def test_context_rejects_misleading_quotes(body):
+    study = b.model_copy(update={"body": body})
+    e = evaluate()
+    e.confirmation = body.split(". ")[0].removeprefix("We could not ")
+    e.indicators["replication"].excerpt = e.confirmation
+    assert run(e, [study])["decision"] == "review"
+
+
+def test_no_cherry_picking():
+    study = b.model_copy(
+        update={
+            "body": "We reproduced TestChip results on a new dataset with substantial caveats."
+        }
+    )
+    e = evaluate()
+    e.confirmation = "We reproduced TestChip results on a new dataset"
+    e.indicators["replication"].excerpt = e.confirmation
+    assert run(e, [study])["decision"] == "review"
+
+
+def test_title_with_multiple_names():
+    calls = []
+
+    def lookup(source, path):
+        calls.append(path)
+        return xml(b)
+
+    original = a.model_copy(update={"title": "LLM BenchMark on TestChip"})
+    assert followup(original, lookup) == [b]
+    assert (
+        len(calls) == 1 and "%22TestChip%22" in calls[0] and "%22LLM%22" not in calls[0]
+    )
+
+
+def test_instrument_not_replicated_subject():
+    other = b.model_copy(
+        update={"body": "We reproduced OldChip results using TestChip."}
+    )
+    assert followup(a, lambda *_: xml(other)) == []
+
+
+def test_passive_replication():
+    study = b.model_copy(
+        update={"body": "TestChip results were independently reproduced."}
+    )
+    from backend.intelligence.replication import matches
+
+    assert matches(a.title, study.body)[0] == "study"
+
+
+def test_verbatim_generation_contract():
+    import json
+
+    def send(request):
+        schema = json.loads(request.content)["response_format"]["json_schema"]["schema"]
+        assert schema["properties"]["support"]["enum"] == [*passages, "unknown"]
+        result = finding.model_copy(update={"support": passages[0]})
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": result.model_dump_json()}}]}
+        )
+
+    assert (
+        Local("llama", httpx.MockTransport(send))(Finding, [a], now).support
+        == passages[0]
+    )
+
+
+def test_signal_is_not_publication():
+    data = report(run(studies=[]))
+    assert data["classification"] == "emerging"
+    assert data["decision"] == "review" and "scores" not in data
+    assert report(run())["classification"] == "verified"
+    assert report(run(threshold=76))["classification"] == "rejected"
+    assert (
+        report(run(studies=[b.model_copy(update={"kind": "conflict"})]))[
+            "classification"
+        ]
+        == "review"
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"novelty": "unknown"},
+        {"change": "unknown"},
+        {"support": "Entirely unsupported claim"},
+    ],
+)
+def test_incomplete_signal(change):
+    result = assess(a, lambda _: [], lambda *_: finding.model_copy(update=change), now)
+    assert report(result)["classification"] == "review"
+
+
+def test_score_drivers():
+    e = evaluate()
+    info = report(run(e))["score_explanation"]
+    assert info["margin"] == 0 and info["sensitive_to_one_point"]
+    e.indicators["scale"].value = 2
+    info = report(run(e))["score_explanation"]
+    assert info["axes"]["impact"]["weakest"] == ["scale"]
+    assert sum(info["axes"]["impact"]["contributions"].values()) == 68.75
+    assert info["margin"] < 0
+
+
+def test_author_aliases():
+    from backend.intelligence.policy import eligible
+
+    p = a.model_copy(update={"authors": ["María Ruiz"]})
+    for alias in ["M. Ruiz", "Ruiz, Maria", "Maria Ruiz"]:
+        assert not eligible(p, b.model_copy(update={"authors": [alias]}), now)
+
+
+def test_recheck_reuses_finding_but_searches_again():
+    from unittest.mock import Mock
+
+    from backend.intelligence.runner import analyze
+
+    row = ("arxiv", "id", a.title, a.url, a.date)
+    model = Mock(provider="llama", side_effect=[finding, evaluate()])
+    first = analyze(row, Mock(side_effect=[xml(a), b"<feed/>"]), model, now, 75)
+    history = dict(report(first), provider="llama", version=2)
+    assert history["classification"] == "emerging"
+    fetch = Mock(side_effect=[xml(a), xml(b)])
+    second = analyze(row, fetch, model, now, 75, history)
+    assert fetch.call_count == 2 and model.call_count == 2
+    assert report(second)["classification"] == "verified"
+
+
+def test_read_only_reports(monkeypatch):
+    from contextlib import nullcontext
+
+    from fastapi.testclient import TestClient
+
+    from backend.intelligence import queue
+    from backend.main import app
+
+    monkeypatch.setattr(queue, "connect", nullcontext)
+    monkeypatch.setattr(
+        queue, "list_reports", lambda db, kind, limit, after: [kind, limit, after]
+    )
+    with TestClient(app, base_url="http://localhost") as client:
+        base = "/api/intelligence/"
+        assert client.get(base + "emerging?after=7").json() == ["emerging", 20, 7]
+        assert client.get(base + "verified").json() == ["verified", 20, 0]
+        assert client.get(base + "review").status_code == 422
+        assert client.get(base + "verified?limit=101").status_code == 422
+        assert client.post(base + "emerging").status_code == 405

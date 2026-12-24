@@ -14,6 +14,8 @@ from ..discovery.network import Deferred, Fetch
 from ..main import settings
 from .agent import assess, stop
 from .model import Local
+from .policy import Finding, classification, score_explanation
+from .queue import pending
 from .research import followup, primary
 
 
@@ -21,7 +23,7 @@ def digest(value):
     return sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def report(result):
+def report(result, threshold=75):
     data = {
         k: v for k, v in result.items() if k not in ("docs", "evaluation", "finding")
     }
@@ -32,6 +34,11 @@ def report(result):
         {**d.model_dump(mode="json", exclude={"body"}), "body_hash": digest(d.body)}
         for d in result.get("docs", [])
     ]
+    if "scores" in result:
+        data["score_explanation"] = score_explanation(
+            result["evaluation"], result["scores"], threshold
+        )
+    data["classification"] = classification(result)
     data["confidence"] = "high" if result.get("scores") else "insufficient"
     return data
 
@@ -77,11 +84,26 @@ class Tools:
             raise
 
 
-def analyze(row, tools, model, now, threshold):
+def analyze(row, tools, model, now, threshold, previous=None):
     doc = primary(row, tools)
     if not doc:
         return stop("no supported primary source")
-    return assess(doc, lambda p: followup(p, tools), model, now, threshold)
+    history = previous or {}
+
+    def infer(schema, docs, cutoff):
+        if (
+            schema is Finding
+            and history.get("version") == 2
+            and history.get("provider") == model.provider
+            and history.get("finding")
+            and history.get("primary_hash") == digest(doc.model_dump(mode="json"))
+        ):
+            return Finding.model_validate(history["finding"])
+        return model(schema, docs, cutoff)
+
+    result = assess(doc, lambda p: followup(p, tools), infer, now, threshold)
+    result["primary_hash"] = digest(doc.model_dump(mode="json"))
+    return result
 
 
 def batch(provider, limit=1):
@@ -101,20 +123,11 @@ def batch(provider, limit=1):
         if not db.execute("SELECT pg_try_advisory_lock(8391201)").fetchone()[0]:
             raise RuntimeError("scan in progress")
         tools = Tools(db, client)
-        rows = db.execute(
-            """SELECT * FROM (SELECT DISTINCT ON (c.id) c.id,o.source,o.external_id,o.title,o.url,o.event_time
-        FROM candidates c JOIN observations o ON o.candidate_id=c.id
-        WHERE NOT EXISTS (SELECT 1 FROM assessments a WHERE a.candidate_id=c.id
-          AND (a.decision!='review' OR a.evaluated_at>now()-interval '24 hours'))
-        ORDER BY c.id, CASE o.source WHEN 'arxiv' THEN 0 WHEN 'github' THEN 1 ELSE 2 END
-        ) eligible ORDER BY (SELECT max(evaluated_at) FROM assessments a WHERE a.candidate_id=eligible.id) NULLS FIRST, id LIMIT %s""",
-            (limit,),
-        ).fetchall()
-        for cid, *row in rows:
+        for cid, *row, previous in pending(db, limit):
             model = Local(provider)
             now = datetime.now(UTC)
             try:
-                result = analyze(row, tools, model, now, settings.threshold)
+                result = analyze(row, tools, model, now, settings.threshold, previous)
             except (
                 httpx.HTTPError,
                 Deferred,
@@ -124,12 +137,18 @@ def batch(provider, limit=1):
                 TypeError,
                 ParseError,
             ) as err:
-                result = stop(type(err).__name__)
-            data = report(result)
+                # An outage is not a new verdict. Keep the previous assessment visible.
+                print(
+                    json.dumps({"id": cid, "deferred": type(err).__name__}), flush=True
+                )
+                if isinstance(err, (Deferred, httpx.ConnectError)):
+                    break
+                continue
+            data = report(result, settings.threshold)
             data.update(
                 provider=provider,
                 threshold=settings.threshold,
-                version=1,
+                version=2,
                 model_calls=model.calls,
             )
             db.execute(
@@ -142,14 +161,13 @@ def batch(provider, limit=1):
                     {
                         "id": cid,
                         "decision": data["decision"],
+                        "classification": data["classification"],
                         "reason": data["reason"],
                         "calls": model.calls,
                     }
                 ),
                 flush=True,
             )
-            if data["reason"] in ("ConnectError", "Deferred"):
-                break
 
 
 if __name__ == "__main__":

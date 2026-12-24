@@ -35,3 +35,9 @@ For a new installation only, run `sh bootstrap.sh` from the project root with Do
 Run `PYTHONPATH=. .venv/bin/python tests/database_smoke.py` to check the restricted account and vector distance in a rolled-back transaction. The API health check reports database readiness separately from simulation availability.
 
 See [Phase 3 architecture and local model trial](docs/intelligence.md). The trial runs separately from the synthetic evidence lab.
+
+The [intelligence notes](docs/intelligence.md#replication-checks-and-historical-trial) cover replication checks and the version-pinned historical model trial.
+
+### Emerging signals
+
+After a manual assessment batch, inspect unverified findings at `GET /api/intelligence/emerging` and qualified results separately at `GET /api/intelligence/verified`. A signal has no published score. Run another batch to reassess eligible cases. See [reassessment rules and API details](docs/intelligence.md#emerging-signals-and-reassessment).

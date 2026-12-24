@@ -2,6 +2,7 @@ from psycopg import Error
 from psycopg.rows import dict_row
 
 from ..db import connect
+from ..intelligence.queue import LATEST
 
 
 def report():
@@ -17,12 +18,22 @@ def report():
             last = db.execute(
                 "SELECT max(finished) AS stamp FROM scan_runs WHERE status='complete'"
             ).fetchone()
-            total = db.execute("SELECT count(*) AS total FROM candidates").fetchone()
+            counts = db.execute(
+                LATEST
+                + """
+                SELECT count(*) FILTER (WHERE l.id IS NULL) AS pending,
+                count(*) FILTER (WHERE l.decision='review' AND l.report->>'classification'='emerging') AS emerging,
+                count(*) FILTER (WHERE l.decision='review' AND l.report->>'classification' IS DISTINCT FROM 'emerging') AS review,
+                count(*) FILTER (WHERE l.decision='publish') AS verified,
+                count(*) FILTER (WHERE l.decision='reject') AS rejected
+                FROM candidates c LEFT JOIN latest l ON c.id=l.candidate_id"""
+            ).fetchone()
             return {
                 "latest": latest,
                 "last_success": last["stamp"],
                 "sources": sources,
-                "unverified": total["total"],
+                "unverified": counts["pending"] + counts["review"] + counts["emerging"],
+                "counts": counts,
                 "scheduled": False,
                 "next_scan": None,
             }

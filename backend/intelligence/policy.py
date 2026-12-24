@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
+from .replication import matches
+
 Text = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=3, max_length=600)
 ]
@@ -102,6 +104,23 @@ def preflight(doc, now):
     return None
 
 
+def author_keys(authors):
+    # Conservative overlap check for initials, accents and inverted names.
+    import unicodedata
+
+    keys = set()
+    for author in authors:
+        name = unicodedata.normalize("NFKD", norm(author))
+        name = "".join(c for c in name if not unicodedata.combining(c))
+        if "," in name:
+            last, first = name.split(",", 1)
+            name = first + " " + last
+        tokens = re.findall(r"[^\W_]+", name)
+        if tokens:
+            keys.add((tokens[0][0], tokens[-1]))
+    return keys
+
+
 def eligible(p, d, now):
     return (
         d.kind == "study"
@@ -109,19 +128,21 @@ def eligible(p, d, now):
         and p.date <= d.date
         and norm(p.title) != norm(d.title)
         and p.url != d.url
-        and set(map(norm, p.authors)).isdisjoint(map(norm, d.authors))
+        and author_keys(p.authors)
+        and author_keys(d.authors)
+        and author_keys(p.authors).isdisjoint(author_keys(d.authors))
     )
 
 
 def score(e, docs):
     if e.conflict or set(e.indicators) != {k for keys in AXES.values() for k in keys}:
         raise ValueError("incomplete or conflicting assessment")
-    if (
-        not quoted(e.confirmation, docs[1].body)
-        or not re.search(r"\b(replicate|reproduce)d?\b", e.confirmation, re.IGNORECASE)
-        or re.search(
-            r"\b(no|not|never|failed|cannot|unable)\b", e.confirmation, re.IGNORECASE
-        )
+    kind, sentences = matches(docs[0].title, docs[1].body)
+    replication = e.indicators["replication"]
+    if kind != "study" or not any(
+        norm(e.confirmation).rstrip(".") == sentence.rstrip(".")
+        and norm(replication.excerpt) in sentence
+        for sentence in sentences
     ):
         raise ValueError("ambiguous confirmation")
     if len({norm(x.excerpt) for x in e.indicators.values()}) < 4:
@@ -136,3 +157,50 @@ def score(e, docs):
         for axis, keys in AXES.items()
     }
     return {**axes, "overall": sum(axes.values()) / 3}
+
+
+def classification(result):
+    """Only a positive, grounded primary finding with missing replication is a signal."""
+    decision = result["decision"]
+    if decision == "publish":
+        return "verified"
+    if decision == "reject":
+        return "rejected"
+    f = result.get("finding")
+    docs = result.get("docs", [])
+    if (
+        decision == "review"
+        and result.get("reason") == "no independent replication"
+        and len(docs) == 1
+        and docs[0].kind == "primary"
+        and docs[0].authors
+        and f
+        and f.novelty in {"advance", "new"}
+        and quoted(f.support, docs[0].body)
+        and all(
+            norm(x) not in {"unknown", "not specified", "none", "n/a"}
+            for x in (f.change, f.explanation, f.mechanism)
+        )
+    ):
+        return "emerging"
+    return "review"
+
+
+def score_explanation(evaluation, scores, threshold):
+    """Expose the drivers and sensitivity without changing equal-weight scores."""
+    axes = {}
+    for axis, keys in AXES.items():
+        values = {k: evaluation.indicators[k].value for k in keys}
+        axes[axis] = {
+            "score": scores[axis],
+            "weakest": [k for k, v in values.items() if v == min(values.values())],
+            "strongest": [k for k, v in values.items() if v == max(values.values())],
+            "contributions": {k: v * 6.25 for k, v in values.items()},
+        }
+    return {
+        "axes": axes,
+        "margin": scores["overall"] - threshold,
+        "sensitive_to_one_point": max(0, scores["overall"] - 6.25 / 3)
+        < threshold
+        <= scores["overall"],
+    }

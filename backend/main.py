@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import db
 from .discovery.status import report
 from .graph import Scenario, simulate
+from .intelligence.queue import reports
 
 
 class Settings(BaseSettings):
@@ -59,6 +60,7 @@ def simulation(case: Scenario):
 
 
 app.get("/api/discovery/status")(report)
+app.get("/api/intelligence/{kind}")(reports)
 
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
 if dist.is_dir():
