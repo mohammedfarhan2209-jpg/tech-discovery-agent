@@ -7,6 +7,7 @@ from backend.intelligence.agent import assess
 from backend.intelligence.model import Local
 from backend.intelligence.policy import Document, Evaluation
 from backend.intelligence.research import followup
+from backend.intelligence.runner import checked_report
 
 NOW = datetime(2025, 4, 1, tzinfo=UTC)
 EVIDENCE = {
@@ -88,7 +89,9 @@ def run():
     if audit is None:
         raise AssertionError("Evaluation step was not reached")
     if "scores" in result:
-        print("Synthetic scores", result["scores"])
+        saved = checked_report(result, 75, NOW)
+        print("Synthetic scores", saved["scores"])
+        print("Offline replay passed", saved["score_replayed"])
         if any(audit.values()):
             raise AssertionError("Agent scored a case with misplaced evidence")
 

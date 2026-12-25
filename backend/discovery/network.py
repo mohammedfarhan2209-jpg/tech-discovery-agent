@@ -11,6 +11,9 @@ class Deferred(Exception):
     pass
 
 
+MAX_ATTEMPTS = {"papers": 6, "hn": 30, "github": 6, "arxiv": 6, "crossref": 3}
+
+
 class Fetch:
     def __init__(self, name, state, client, pause):
         self.name = name
@@ -29,12 +32,7 @@ class Fetch:
         if cache and key in self.validators:
             headers["If-None-Match"] = self.validators[key]
         for attempt in range(3):
-            if (
-                self.count
-                >= {"papers": 6, "hn": 30, "github": 6, "arxiv": 6, "crossref": 3}[
-                    self.name
-                ]
-            ):
+            if self.count >= MAX_ATTEMPTS[self.name]:
                 raise Deferred
             if self.count:
                 time.sleep(

@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import re
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -22,15 +24,25 @@ class Settings(BaseSettings):
 
 settings = Settings()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+allowed_hosts = ["localhost", "127.0.0.1"]
+preview_host = os.environ.get("CODEX_PREVIEW_HOST", "")
+if re.fullmatch(r"[a-z0-9-]+--preview\.chatgpt\.site", preview_host):
+    allowed_hosts.append(preview_host)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
 
 @app.middleware("http")
 async def security(request, call_next):
     response = await call_next(request)
+    # Allow only the authenticated preview host to embed in the ChatGPT panel.
+    ancestor = (
+        "https://chatgpt.com"
+        if preview_host and request.url.hostname == preview_host
+        else "'none'"
+    )
     response.headers.update(
         {
-            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+            "Content-Security-Policy": f"default-src 'self'; frame-ancestors {ancestor}; object-src 'none'; base-uri 'none'",
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
             "Cache-Control": "no-store",

@@ -6,6 +6,7 @@ from langsmith import tracing_context
 from .policy import (
     Evaluation,
     Finding,
+    baseline_issue,
     eligible,
     evidence_gaps,
     measured_comparison,
@@ -13,7 +14,9 @@ from .policy import (
     norm,
     preflight,
     quoted,
+    research_plan,
     score,
+    supported_advance,
     suspect,
 )
 
@@ -27,6 +30,7 @@ class State(TypedDict, total=False):
     evidence_gaps: dict[str, str]
     evaluation: Evaluation
     scores: dict
+    research_plan: dict
 
 
 def stop(reason, decision="review"):
@@ -65,7 +69,10 @@ def build(research, infer, now, threshold):
             return {**stop("conflicting evidence"), "docs": [p, *conflicts]}
         independent = [x for x in studies if eligible(p, x, now)]
         if not independent:
-            return stop("no independent replication")
+            return {
+                **stop("no independent replication"),
+                "research_plan": research_plan(p, s["finding"].baseline),
+            }
         # Prefer a pair that can support all mandatory checks. Never rank
         # by size of the reported improvement or by model-generated scores.
         baseline = s["finding"].baseline
@@ -86,13 +93,16 @@ def build(research, infer, now, threshold):
             for v in f.model_dump().values()
         ):
             return stop("incomplete comparison")
-        if norm(f.baseline) not in norm(s["docs"][0].body):
-            return stop("baseline missing from primary")
+        issue = baseline_issue(s["docs"][0], f.baseline)
+        if issue:
+            return stop(issue)
         if not any(measured_comparison(d.body, f.baseline) for d in s["docs"]):
             return stop("missing quantified comparison")
         gaps = missing_topics(s["docs"])
         if gaps:
             return {**stop("missing indicator evidence"), "evidence_gaps": gaps}
+        if not supported_advance(s["docs"][0], f):
+            return stop("unsupported advance")
         evaluation = infer(Evaluation, s["docs"], now)
         try:
             scores = score(evaluation, s["docs"], f.baseline)

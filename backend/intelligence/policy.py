@@ -6,7 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from .replication import matches
+from ..discovery.model import paper_id
+from .replication import document_matches, introduced_name, subject
 
 Text = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=3, max_length=600)
@@ -128,6 +129,14 @@ def author_keys(authors):
 
 
 def eligible(p, d, now):
+    original = paper_id(p.url)
+    candidate = paper_id(d.url)
+    if (
+        original
+        and candidate
+        and original.partition("v")[0] == candidate.partition("v")[0]
+    ):
+        return False
     return (
         d.kind == "study"
         and not preflight(d, now)
@@ -186,7 +195,7 @@ def measured_comparison(text, baseline):
     name = norm(baseline)
     if len(name) < 3 or name in {"unknown", "none", "n/a"}:
         return False
-    target = re.escape(name) + r"(?![\w-]|\.\d| (?:v(?:ersion )?)?\d)"
+    target = subject(name)
     comparison = rf"(?:than|versus|vs|over|compared (?:with|to)) (?:the )?{target}"
     pattern = re.compile(
         rf"{GAIN} {comparison}|\boutperform(?:ed|ing|s)? (?:the )?{target} by {PERCENT}"
@@ -200,7 +209,7 @@ def measured_comparison(text, baseline):
 # These patterns screen relevance. They do not establish the strength of evidence.
 OPPORTUNITY_TOPICS = {
     "need": re.compile(
-        r"\b(?:needs?|demand|asked|requested|problems?|bottlenecks?|shortages?|"
+        r"\b(?:needs?|(?:customer|market|user) demand|demand for|asked|requested|problems?|bottlenecks?|shortages?|"
         r"loss(?:es)?|missed|delays?|delayed|failures?|struggl\w*|unmet|pain points?)\b"
     ),
     "reachable_users": re.compile(
@@ -221,11 +230,106 @@ TOPICS = {
 }
 
 
+# Require an observed event or concrete capability for these indicators.
+# A customer count by itself does not show adoption or deployed scale.
+OBSERVED_TOPICS = {
+    "products": re.compile(
+        r"\b(?:products?|applications?|platforms?|devices?|services?) "
+        r"(?:(?:already|now|currently) )?(?:integrates?|accepts?|uses?|supports?|incorporates?|includes?)\b"
+        r"|\b(?:integrated|embedded|incorporated) (?:in|into) [^.!?]{0,60}\b(?:products?|applications?|platforms?|devices?|services?)\b"
+    ),
+    "scale": re.compile(
+        r"\b(?:processed|handled|served|deployed (?:at|across|to)|running (?:at|on)|used by) "
+        r"(?:(?:more than|over|approximately) )?[1-9][\d,]*(?:\.\d+)? "
+        r"(?:(?:thousand|million|billion) )?(?:users?|customers?|sites?|labs?|devices?|"
+        r"requests?|transactions?|orders?|queries|events?|jobs?|machines?|servers?|locations?|warehouses?)\b"
+    ),
+    "feasibility": re.compile(
+        r"\b(?:working|functional|operational) (?:prototype|implementation|demonstrator)\b"
+        r"|\b(?:prototype|system|implementation) (?:ran|operated|worked|completed|passed)\b"
+    ),
+    "adoption": re.compile(
+        r"\b(?:adopted by|active installations?|paying customers?|paid subscriptions?|"
+        r"paid for (?:annual |monthly )?(?:subscriptions?|licenses?)|"
+        r"(?:customers|users|teams|labs|companies|organizations|operators) (?:have )?(?:adopted|purchased|renewed|subscribed))\b"
+    ),
+    "readiness": re.compile(
+        r"\b(?:commercial release|generally available|production[- ]ready|"
+        r"service[- ]level agreements?|uptime guarantee|regulatory approval|"
+        r"certified for (?:production|deployment)|passed (?:safety|compliance) tests?)\b"
+    ),
+}
+
+# Scale describes one deployment. Scalability needs a response to changing load.
+RESOURCE = r"(?:nodes?|servers?|workers?|cores?|gpus?|machines?|replicas?|clients?|users?|requests?|workload|load|concurrency|batch size|data volume)"
+COUNT = r"(?:\d[\d,]*|one|two|three|four|five|six|seven|eight|nine|ten|twelve|sixteen|thirty-two)"
+CHANGE = re.compile(
+    rf"\b(?:doubl(?:ed|ing)|tripl(?:ed|ing)|increas(?:ed|ing)|adding|added|more) (?:the )?(?:number of )?{RESOURCE}\b"
+    rf"|\b{RESOURCE} (?:doubled|tripled|grew|increased|rose)\b"
+    rf"|\bfrom {COUNT} (?:{RESOURCE} )?to {COUNT} {RESOURCE}\b"
+)
+RESPONSE = re.compile(
+    r"\b(?:throughput|latency|response time|runtime|processing time|memory use|"
+    r"efficiency|capacity|performance|cost per request) (?:also |nearly |almost |approximately |only |roughly )?"
+    r"(?:increased|decreased|grew|rose|fell|stayed|remained|doubled|tripled|"
+    r"improved|dropped|scaled|degraded|plateaued|halved)\b"
+)
+
+
+LINEAR_RESPONSE = re.compile(
+    r"\b(?:throughput|bandwidth|capacity|performance|speedup)\b"
+    r"(?: of [\w -]{1,48})?(?:, in terms of [\w -]{1,42},)?"
+    r" scales? (?:nearly |almost )?linearly with (?:the )?(?:number of )?"
+    rf"(?:system |deployed |data cache |active |concurrent )?{RESOURCE}\b"
+)
+
+
+def scaling_evidence(text):
+    return any(
+        (
+            LINEAR_RESPONSE.search(sentence)
+            or (CHANGE.search(sentence) and RESPONSE.search(sentence))
+        )
+        and not UNCERTAIN_GAIN.search(sentence)
+        for sentence in sentences(text)
+    )
+
+
+TOPIC_KEYS = (*TOPICS, "scalability", *OBSERVED_TOPICS, *OPPORTUNITY_TOPICS)
+PLANNED = re.compile(
+    r"\b(?:potential|projected|future|intend\w*|seek\w*|await\w*|pending|"
+    r"anticipat\w*|roadmap|aspir\w*|prospective|next year|next quarter|simulated|fictional)\b"
+)
+
+
+def selectable_passages(body):
+    """Keep the model's original sentence numbers even when some are too long."""
+    for index, sentence in enumerate(re.split(r"(?<=[.!?])\s+|\n+", body)):
+        text = sentence.strip()
+        if 16 <= len(text) <= 600:
+            yield index, text
+
+
+def supports_topic(key, text):
+    if key == "scalability":
+        return scaling_evidence(text)
+    if key in OBSERVED_TOPICS:
+        return any(
+            OBSERVED_TOPICS[key].search(sentence)
+            and not UNCERTAIN_GAIN.search(sentence)
+            and not PLANNED.search(sentence)
+            for sentence in sentences(text)
+        )
+    pattern = TOPICS.get(key) or OPPORTUNITY_TOPICS.get(key)
+    return pattern is None or bool(pattern.search(norm(text)))
+
+
 def missing_topics(docs):
+    choices = [text for doc in docs for _, text in selectable_passages(doc.body)]
     return {
         key: "missing"
-        for key, pattern in TOPICS.items()
-        if not any(pattern.search(norm(doc.body)) for doc in docs)
+        for key in TOPIC_KEYS
+        if not any(supports_topic(key, text) for text in choices)
     }
 
 
@@ -237,9 +341,7 @@ def evidence_gaps(evaluation):
             item = evaluation.indicators.get(key)
             if item is None:
                 gaps[key] = "missing"
-            elif (
-                pattern := TOPICS.get(key) or OPPORTUNITY_TOPICS.get(key)
-            ) and not pattern.search(norm(item.excerpt)):
+            elif not supports_topic(key, item.excerpt):
                 gaps[key] = "off topic"
     return gaps
 
@@ -247,7 +349,7 @@ def evidence_gaps(evaluation):
 def score(e, docs, baseline):
     if e.conflict or set(e.indicators) != {k for keys in AXES.values() for k in keys}:
         raise ValueError("incomplete or conflicting assessment")
-    kind, confirmations = matches(docs[0].title, docs[1].body)
+    kind, confirmations = document_matches(docs[0], docs[1].body)
     replication = e.indicators["replication"]
     if kind != "study" or not any(
         norm(e.confirmation).rstrip(".") == sentence.rstrip(".")
@@ -268,18 +370,86 @@ def score(e, docs, baseline):
         raise ValueError("single excerpt for axis")
     if len({norm(x.excerpt) for x in e.indicators.values()}) < 4:
         raise ValueError("reused evidence")
+    allowed = [{text for _, text in selectable_passages(doc.body)} for doc in docs]
     for key, item in e.indicators.items():
-        if not quoted(item.excerpt, docs[item.source].body) or suspect(item.reason):
+        if item.excerpt not in allowed[item.source] or suspect(item.reason):
             raise ValueError("unsupported indicator")
         if key == "replication" and (item.source != 1 or item.value < 2):
             raise ValueError("weak replication")
     if evidence_gaps(e):
         raise ValueError("off-topic indicator")
+    return calculate_scores(e)
+
+
+def calculate_scores(e):
+    """Calculate the three axes only after validation of all twelve judgments."""
+    if e.conflict or set(e.indicators) != {k for keys in AXES.values() for k in keys}:
+        raise ValueError("incomplete or conflicting assessment")
     axes = {
         axis: sum(e.indicators[k].value for k in keys) * 6.25
         for axis, keys in AXES.items()
     }
     return {**axes, "overall": sum(axes.values()) / 3}
+
+
+def self_comparison(title, baseline, alias=None):
+    return bool(baseline) and norm(baseline) in {
+        norm(title.partition(":")[0]),
+        norm(alias or ""),
+    }
+
+
+def baseline_issue(doc, baseline):
+    """Require the primary source to name a distinct comparator."""
+    name = norm(baseline)
+    if name in {
+        "unknown",
+        "n/a",
+        "none",
+        "not specified",
+        "no baseline",
+        "not provided",
+        "unspecified",
+        "no comparison",
+    }:
+        return "baseline unspecified"
+    if self_comparison(doc.title, baseline, introduced_name(doc)):
+        return "baseline names the subject"
+    if not re.search(subject(name), norm(doc.body)):
+        return "baseline missing from primary"
+    return None
+
+
+def research_plan(doc, baseline):
+    """List unresolved prerequisites without estimating a score."""
+    issue = baseline_issue(doc, baseline)
+    needed = ["independent replication"]
+    if issue:
+        needed.append("distinct baseline in primary")
+    if issue or not measured_comparison(doc.body, baseline):
+        needed.append("quantified gain over baseline")
+    return {
+        "baseline_issue": issue,
+        "needed": needed,
+        "missing_primary_topics": list(missing_topics([doc])),
+    }
+
+
+def contribution(text):
+    """Look for a stated contribution or observed outcome, not general motivation."""
+    return any(
+        re.search(
+            r"\b(?:we (?:introduce|present|develop(?:ed)?|built|release|demonstrate|show|find|report|measured)|"
+            r"(?:this (?:paper|work)|our (?:model|method|system)) (?:introduces|presents|achieves|reduces)|"
+            r"outperforms?|achieves?|faster than|improves? over|reduced .{1,35} by \d+)\b",
+            sentence,
+        )
+        and not re.search(
+            r"\b(?:we (?:plan|aim|hope)|future work|might|could|hypothetical)\b",
+            sentence,
+        )
+        for sentence in sentences(text)
+    )
 
 
 def software_signal(doc, finding):
@@ -302,6 +472,23 @@ def software_signal(doc, finding):
     )
 
 
+def supported_advance(doc, f):
+    """Require the same substantive primary finding at both visibility gates."""
+    return (
+        f.novelty in {"advance", "new"}
+        and any(f.support == text for _, text in selectable_passages(doc.body))
+        and (
+            not doc.url.startswith("https://arxiv.org/abs/") or contribution(f.support)
+        )
+        and norm(f.change) not in {"new", "advance", "novel", "improved"}
+        and software_signal(doc, f)
+        and all(
+            norm(x) not in {"unknown", "not specified", "none", "n/a"}
+            for x in (f.change, f.explanation, f.mechanism)
+        )
+    )
+
+
 def classification(result):
     """Only a positive, grounded primary finding with missing replication is a signal."""
     decision = result["decision"]
@@ -318,13 +505,7 @@ def classification(result):
         and docs[0].kind == "primary"
         and docs[0].authors
         and f
-        and f.novelty in {"advance", "new"}
-        and quoted(f.support, docs[0].body)
-        and software_signal(docs[0], f)
-        and all(
-            norm(x) not in {"unknown", "not specified", "none", "n/a"}
-            for x in (f.change, f.explanation, f.mechanism)
-        )
+        and supported_advance(docs[0], f)
     ):
         return "emerging"
     return "review"

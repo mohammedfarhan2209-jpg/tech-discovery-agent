@@ -2,6 +2,8 @@
 
 import re
 
+from ..discovery.model import paper_id
+
 ACTION = re.compile(
     r"\b(?:reproduc(?:e[ds]?|ing|tion)|replicat(?:e[ds]?|ing|ion))\b", re.IGNORECASE
 )
@@ -37,7 +39,7 @@ def labels(title):
     names = [
         x
         for x in terms
-        if any(c.isupper() for c in x[1:])
+        if any(any(c.isupper() for c in part[1:]) for part in x.split("-"))
         and x.upper()
         not in {
             "LLM",
@@ -72,10 +74,66 @@ def labels(title):
         "Supplement",
     }:
         names.insert(0, prefix)
+    if ":" in title and prefix in names:
+        return [prefix]
     full = " ".join(re.findall(r"[A-Za-z0-9-]+", title))[:160]
     if len(full) >= 10:
         names.append(full)
     return list(dict.fromkeys(names))[:3]
+
+
+INTRODUCTION = re.compile(
+    r"(?:^|(?<=[.!?])\s+)(?:We (?:introduce|present|release)|This paper introduces) "
+    r"([A-Z][A-Za-z0-9-]{3,39}), (?:a|an) "
+)
+
+
+def introduced_name(doc):
+    """Use one explicit, distinctive name only when the title lacks one."""
+    if not paper_id(doc.url):
+        return None
+    names = labels(doc.title)
+    full = " ".join(re.findall(r"[A-Za-z0-9-]+", doc.title))
+    if names and names != [full]:
+        return None
+    candidates = set(INTRODUCTION.findall(doc.body))
+    if len(candidates) != 1:
+        return None
+    name = candidates.pop()
+    if re.search(r"[a-z][A-Z]", name) and name not in doc.title:
+        return name
+    return None
+
+
+def document_matches(doc, body):
+    """An abstract-only name needs an explicit link to the original paper."""
+    identifier = paper_id(doc.url)
+    if not identifier:
+        return matches(doc.title, body)
+    base, _, version = identifier.partition("v")
+    references = re.finditer(
+        rf"\barxiv\s*:\s*{re.escape(base)}(?:v([1-9]\d*))?(?![\w+-]|\.\d)",
+        body,
+        re.IGNORECASE,
+    )
+    names = []
+    wrong_version = False
+    for ref in references:
+        if version and ref[1] and ref[1] != version:
+            wrong_version = True
+        elif ref[0] not in names:
+            names.append(ref[0])
+    alias = introduced_name(doc)
+    title = normalize(doc.title)
+    if alias and (
+        names or (len(title) >= 32 and re.search(subject(title), normalize(body)))
+    ):
+        names.append(alias)
+    kind, claims = matches(doc.title, body, extra_names=names)
+    # Mixed versions cannot verify this release. Keep explicit failures.
+    if wrong_version and kind == "study":
+        return "unconfirmed", []
+    return kind, claims
 
 
 def normalize(text):
@@ -115,9 +173,10 @@ def direct_claim(sentence, names):
     return False
 
 
-def matches(title, body):
+def matches(title, body, *, extra_names=()):
     """Return conflicts before positive results, including later corrections."""
     names = labels(title)
+    names.extend(extra_names)
     good = []
     for sentence in re.split(r"(?<=[.!?])\s+", body):
         if not ACTION.search(sentence):

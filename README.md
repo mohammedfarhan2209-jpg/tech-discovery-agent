@@ -2,7 +2,11 @@
 
 Phase 1 provides an offline evidence-routing lab. The React client calls a local FastAPI service. Each simulation runs a fresh LangGraph state machine over synthetic records with tracing disabled. It requests the original source, seeks independent support and stops after two lookups. Conflicts trigger review. Ready for analysis means the example passed a provenance check only.
 
-Phase 2 adds a [manual discovery engine](docs/discovery.md). The evidence lab still uses synthetic data. Model inference, automatic scheduling and publication are disabled. See [design and roadmap](docs/phase-0.md) and [foundation notes](docs/foundation.md).
+Phase 2 adds a [manual discovery engine](docs/discovery.md). The evidence lab still uses synthetic data. The API runs no model, scheduler or publication job. See [design and roadmap](docs/phase-0.md) and [foundation notes](docs/foundation.md).
+
+Phase 3 adds a manually run local AI agent for evidence gathering, comparison and scoring. The [Phase 3 acceptance record](docs/phase-3.md) explains the checks, results and limitations. After setup and ingestion, run `sh scripts/check-phase3.sh` to repeat the automated and PostgreSQL checks.
+
+Phase 4 adds the [local discovery dashboard](docs/dashboard.md). Browse signals, check sources and scores, filter by date or impact, and save items in this browser. The flask icon opens the original evidence lab.
 
 ## Local setup
 
@@ -15,7 +19,7 @@ uv pip sync --require-hashes requirements.lock
 .venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8011 --no-access-log
 ```
 
-Visit http://127.0.0.1:8011 on the same computer. Keep this unauthenticated development service on loopback. Restart it after the first frontend build. The simulation works without database credentials.
+Visit http://127.0.0.1:8011 on the same computer. Keep this unauthenticated development service on loopback. Restart it after the first frontend build. The dashboard reads an initialized database. The simulation at `/#lab` works without database credentials.
 
 ## Validation
 
@@ -26,7 +30,7 @@ Visit http://127.0.0.1:8011 on the same computer. Keep this unauthenticated deve
 docker compose config -q
 ```
 
-With the local service running, use a Python environment with Playwright and system Chromium at /usr/bin/chromium to run `python3 tests/browser_smoke.py`. This optional browser check uses the existing development computer's tooling.
+With the local service running, use a Python environment with Playwright and system Chromium at /usr/bin/chromium to run `python3 tests/browser_smoke.py` and `python3 tests/dashboard_smoke.py`. This optional browser check uses the existing development computer's tooling.
 
 ## Optional local database
 
@@ -40,7 +44,7 @@ The [intelligence notes](docs/intelligence.md#replication-checks-and-historical-
 
 ### Emerging signals
 
-After a manual assessment batch, inspect unverified findings at `GET /api/intelligence/emerging` and qualified results separately at `GET /api/intelligence/verified`. A signal has no published score. Run another batch to reassess eligible cases. See [reassessment rules and API details](docs/intelligence.md#emerging-signals-and-reassessment).
+After a manual assessment batch, inspect unverified findings at `GET /api/intelligence/emerging` and qualified results separately at `GET /api/intelligence/verified`. A signal has no published score. Its `research_plan` lists missing comparison evidence and topics to investigate. Run another batch to reassess eligible cases. See [reassessment rules and API details](docs/intelligence.md#emerging-signals-and-reassessment).
 
 Phase 3 also supports [source-specific analysis and release-note checks](docs/intelligence.md#software-research-and-evidence-quality).
 
@@ -52,8 +56,18 @@ Phase 3 now [refines crowded evidence searches](docs/intelligence.md#independent
 
 See [scoring safeguards](docs/intelligence.md#scoring-safeguards) for the supported comparisons, source checks and manual scoring trial.
 
-The [evidence selection notes](docs/intelligence.md#evidence-selection-and-missing-information) explain how the agent links each rating to a source passage and flags missing developer access or migration evidence.
+The agent [checks evidence for all twelve indicators](docs/intelligence.md#evidence-checks-in-report-version-8) and [replays scored decisions](docs/intelligence.md#offline-score-checks) before saving them.
 
 The [real abstract replay](docs/intelligence.md#real-abstract-replay) checks whether the agent distinguishes reproducing an implementation from reproducing a reported outcome.
 
 Run the [second abstract sample](docs/intelligence.md#second-abstract-sample) and [full synthetic scoring trial](docs/intelligence.md#full-synthetic-scoring-trial) to check replication decisions and citation relevance.
+
+The [scalability check](docs/intelligence.md#scale-and-scalability) distinguishes deployment size from observed changes in performance as load or resources change.
+
+### Inspect local assessment progress
+
+Run `python -m backend.intelligence.status` with the project environment active. It reads the latest decision for each candidate without running inference or calling public sources. See [coverage and rechecks](docs/intelligence.md#coverage-and-rechecks) for how to interpret the counts and reassess existing signals.
+
+[Paper identity and search history](docs/intelligence.md#paper-identity-and-search-history) explains how the agent finds named benchmarks and avoids attributing older work to a new paper.
+
+[Grouped arXiv lookups](docs/intelligence.md#grouped-arxiv-lookups) let the agent retrieve several abstracts together while checking each paper independently.

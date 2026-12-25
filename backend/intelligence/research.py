@@ -5,8 +5,9 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from ..discovery.model import paper_id
+from ..discovery.network import Deferred
 from .policy import Document, norm
-from .replication import labels, matches
+from .replication import document_matches, introduced_name, labels
 from .software import software
 
 
@@ -24,12 +25,14 @@ def papers(body):
     yield from documents(entries(body))
 
 
-def documents(records):
+def documents(records, identifier=None):
     for entry in records:
         if entry.findtext("{*}title", "").strip().casefold() == "error":
             raise ValueError("paper search error")
         key = entry.findtext("{*}id", "").split("/")[-1]
         if not re.fullmatch(r"\d{4}\.\d{4,5}v\d+", key):
+            continue
+        if identifier is not None and identifier not in (key, key.partition("v")[0]):
             continue
         yield Document(
             url="https://arxiv.org/abs/" + key,
@@ -47,12 +50,16 @@ def primary(row, get):
         identifier = paper_id(url)
         if not identifier:
             return None
-        for doc in papers(get("papers", "/api/query?id_list=" + identifier)):
-            returned = doc.url.rsplit("/", 1)[1]
-            if identifier in (returned, returned.partition("v")[0]):
-                if source == "arxiv" and norm(title) != norm(doc.title):
-                    return None
-                return doc.model_copy(update={"kind": "primary"})
+        records = entries(get("papers", "/api/query?id_list=" + identifier))
+        matches = list(documents(records, identifier))
+        if len(matches) != 1 or (
+            source == "arxiv" and norm(title) != norm(matches[0].title)
+        ):
+            if source == "arxiv":
+                # A partial feed must never overwrite a prior assessment.
+                raise Deferred
+            return None
+        return matches[0].model_copy(update={"kind": "primary"})
     if source == "github":
         return software(row, get)
     if source == "crossref" and re.fullmatch(r"10\.\d{4,9}/[^\s?#]+", key):
@@ -71,16 +78,26 @@ def primary(row, get):
 
 def followup(doc, get, audit=None):
     names = labels(doc.title)
-    if not names:
+    alias = introduced_name(doc)
+    if alias:
+        names = [alias, *names][:3]
+        if audit is not None:
+            audit["introduced_name"] = alias
+    original = paper_id(doc.url)
+    terms = ["all:" + quote(f'"{name}"') for name in names]
+    if original:
+        base = original.partition("v")[0]
+        terms.append(f"abs:%22{base}%22")
+    if not terms:
         return []
-    query = "+OR+".join("all:" + quote('"' + name + '"') for name in names)
+    query = "+OR+".join(terms)
     actions = "+OR+".join(
         "abs:" + word for word in ("replicate", "replicated", "reproduce", "reproduced")
     )
     focused = f"%28{query}%29+AND+%28{actions}%29"
     results = []
     seen = set()
-    original = paper_id(doc.url)
+    older = 0
     for search in (query, focused):
         path = "/api/query?search_query=" + search + "&max_results=8"
         page = entries(get("papers", path))
@@ -93,13 +110,21 @@ def followup(doc, get, audit=None):
             if original and original.partition("v")[0] == identifier.partition("v")[0]:
                 continue
             seen.add(identifier)
-            kind, _ = matches(doc.title, study.body)
+            if study.date < doc.date:
+                older += 1
+                # An earlier namesake cannot be a response to a newly
+                # introduced alias. Keep other conflict checks conservative.
+                if alias:
+                    continue
+            kind, _ = document_matches(doc, study.body)
             if kind != "unconfirmed":
                 results.append(study.model_copy(update={"kind": kind}))
         if audit is not None:
             audit["searches"] = audit.get("searches", 0) + 1
             audit["unique_versions_screened"] = len(seen)
             audit["named_claims"] = len(results)
+            if older:
+                audit["predating_primary"] = older
         # Only refine a saturated first search. A failed second request must
         # propagate so a partial result cannot replace a previous assessment.
         if len(page) < 8:

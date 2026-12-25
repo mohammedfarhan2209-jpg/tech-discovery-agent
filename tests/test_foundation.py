@@ -55,3 +55,25 @@ def test_controls():
 def test_schema():
     sql = str(CreateTable(evidence).compile(dialect=postgresql.dialect()))
     assert "VECTOR" in sql and "UNIQUE (source_id, external_id)" in sql
+
+
+def test_preview_embedding_is_host_specific(monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main, "preview_host", "example--3000--preview.chatgpt.site")
+    # Exercise the header middleware separately from the host allowlist.
+    from fastapi import FastAPI
+
+    preview = FastAPI()
+    preview.middleware("http")(main.security)
+    with TestClient(preview) as test:
+        for host, ancestor in [
+            (main.preview_host, "https://chatgpt.com"),
+            ("localhost", "'none'"),
+            ("other--3000--preview.chatgpt.site", "'none'"),
+        ]:
+            response = test.get("/", headers={"host": host})
+            assert (
+                f"frame-ancestors {ancestor};"
+                in response.headers["content-security-policy"]
+            )

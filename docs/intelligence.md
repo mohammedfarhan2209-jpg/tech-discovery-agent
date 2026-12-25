@@ -27,7 +27,7 @@ flowchart TD
   R --> H
   X --> H
   H -.-> F[Future FastAPI report endpoints]
-  F -.-> D[Future React intelligence dashboard]
+  F -.-> D[Local React dashboard]
 ```
 
 ## Local trial
@@ -46,7 +46,7 @@ The model supplies structured findings, comparisons and hypotheses. A second mod
 
 ## Operating boundary
 
-Scan and analysis are separate manual commands. No recurring task or external notification is enabled. The evidence lab is synthetic. The full dashboard, lifecycle tracking, historical quality evaluation and deployment remain future phases. GitHub contains source only. Docker volumes may disappear when a workspace is replaced. Durable private backups require a separate plan before relying on the agent across sessions.
+Scan and analysis are separate manual commands. No recurring task or external notification is enabled. The evidence lab is synthetic. The [Phase 4 dashboard](dashboard.md) reads stored results. Lifecycle tracking, historical quality evaluation and deployment remain future work. GitHub contains source only. Docker volumes may disappear when a workspace is replaced. Durable private backups require a separate plan before relying on the agent across sessions.
 
 ## Trial outcome
 
@@ -54,7 +54,7 @@ After the development workspace changed, the published Phase 2 code was restored
 
 ## Replication checks and historical trial
 
-The first follow-up query combines up to three distinctive terms or title variants. A study must name the subject of replication in a direct claim. A nearby mention of a device used as a measurement tool does not qualify. The scoring gate requires a complete confirming sentence and a replication excerpt inside it. A later explicit contradiction in the same abstract takes priority. This conservative English matcher will miss paraphrases and cannot guarantee an accurate interpretation.
+The first follow-up query combines up to three distinctive terms or title variants. A study must name the subject of replication in a direct claim. A nearby mention of a device used as a measurement tool does not qualify. The scoring gate requires the complete confirming sentence as evidence for replication. A later explicit contradiction in the same abstract takes priority. This conservative English matcher will miss paraphrases and cannot guarantee an accurate interpretation.
 
 For the local trial, the inputs were the version-one arXiv records [Attention Is All You Need](https://arxiv.org/abs/1706.03762v1) and [Language Models are Few-Shot Learners](https://arxiv.org/abs/2005.14165v1). The host used each record's timestamp as the cutoff. Only that paper's original metadata and abstract were provided. No independent evidence was included, so both cases should be held for review even when the model recognizes novelty.
 
@@ -66,7 +66,7 @@ In the initial two-paper trial one summary passed the quotation check. After con
 
 A signal is an **unverified** review item. It requires an eligible primary source, an exact supporting passage, a proposed advance or new development, and an explanation, mechanism and change. A missing qualifying independent study is the only review reason eligible for this label. Contradictions, metadata-only leads and failed checks stay out of both public-facing lists. The label is a research priority, not an endorsement or significance score.
 
-The existing assessment JSON holds the label. No schema change is needed. Earlier unlabelled reviews remain internal until reassessed. Only the latest assessment per candidate is shown. A signal can later be verified, rejected or returned to ordinary review. Each manual batch interleaves due signals with other candidates, starting with the oldest due signal. A review becomes eligible after 24 hours or earlier if a new observation arrives in a completed scan. This eligibility does not start a background job. Unchanged primary documents can reuse their version-two finding with the same provider while the agent searches again. An unavailable source or model does not overwrite the last valid assessment.
+The existing assessment JSON holds the label. No schema change is needed. Earlier unlabelled reviews remain internal until reassessed. Only the latest assessment per candidate is shown. A signal can later be verified, rejected or returned to ordinary review. Each manual batch interleaves due signals with other candidates, starting with the oldest due signal. A review becomes eligible after 24 hours or earlier if a new observation arrives in a completed scan. An emerging signal from an earlier report version can be reassessed immediately. This eligibility does not start a background job. Unchanged primary documents can reuse a current-version finding with the same provider while the agent searches again. An unavailable source or model does not overwrite the last valid assessment.
 
 Local read-only endpoints support pagination with an exclusive candidate ID cursor.
 
@@ -112,7 +112,7 @@ Run `python -m pytest -q` for link and claim fixtures. With a populated developm
 
 When the first arXiv search returns eight entries, the agent runs one more search for the same subject with replication or reproduction verbs in the abstract. A full first page can hide a negative result, so the second search runs even after an apparent confirmation. Short pages need no further request. Both requests share the existing six-attempt batch budget with primary paper lookups and retries. A busy batch may defer later candidates.
 
-The agent excludes the original paper across versions and screens each other version once. The internal assessment records search count, distinct versions screened and named claims, including conflicts. A cooldown or search error defers the assessment. A conflict at or before the cutoff prevents scoring. The agent first prefers a pair that includes a measured comparison, then one covering more of the required access and migration topics. A direct measurement in the independent study breaks remaining ties before search order. Only one study enters the model comparison, and publication still requires the existing evidence and score checks.
+The agent excludes the original paper across versions and screens each other version once. The internal assessment records search count, distinct versions screened and named claims, including conflicts. A cooldown or search error defers the assessment. A conflict at or before the cutoff prevents scoring. The agent first prefers a pair that includes a measured comparison, then one covering more of the ten required topics. A direct measurement in the independent study breaks remaining ties before search order. Only one study enters the model comparison, and publication still requires the existing evidence and score checks.
 
 A live search using the BERT title screened 15 distinct versions across two queries. No direct claim passed the text matcher. This checks retrieval only. The search window, abstract excerpts and English wording rules can all miss relevant studies.
 
@@ -138,7 +138,7 @@ In one local Qwen3 run before the source and prompt changes, the model used the 
 
 For scoring, the host labels sentences from the primary document with P and those from the independent study with S. For example, P0 identifies the first sentence of the primary document. The model selects passage IDs and gives ratings and reasons. The host looks up the exact source and text from the current pair. It omits unknown selections and rejects invalid IDs. The stored evaluation still contains the original source number and excerpt. The IDs are local to one comparison.
 
-The agent looks for explicit mentions of developer access and switching effort before spending a second model call. For example, an SDK can indicate developer access, and a reported migration can inform switching ease. If either topic is missing from both documents, the agent records the gap and holds the candidate for review. If the model later selects an unrelated passage for either topic, the score is withheld. The internal report can include `evidence_gaps` with missing or off-topic indicator names.
+The agent checks whether the available passages cover the required topics before spending a second model call. For example, an SDK can indicate developer access, and a reported migration can inform switching ease. If either topic is missing from both documents, the agent records the gap and holds the candidate for review. If the model later selects an unrelated passage for either topic, the score is withheld. The internal report can include `evidence_gaps` with missing or off-topic indicator names.
 
 These English keyword checks can miss synonyms and cannot establish whether a claim is true, favorable or relevant to the candidate. Only sentences of 16 to 600 characters are available for selection. A correct source reference alone cannot validate a rating.
 
@@ -185,3 +185,96 @@ The trial assigns passages to all twelve indicators before inference and accepts
 In the first Qwen3 trial the agent calculated 54.17 and rejected the example. Ten of twelve citations matched their assigned indicators. The other two used the mechanism as evidence of customer need and a replication sample as evidence of distribution reach. The revised agent restricts those two selections to passages mentioning relevant topics and checks them again before scoring. The keyword rules can miss alternative wording and do not prove the size of a market.
 
 On replay the model returned all twelve indicators, with eleven citations matching the assigned evidence. Both opportunity citations matched. Scalability still used a different passage. The model flagged conflict or uncertainty, so the graph held the case for review without a score. The separate citation audit identified the scalability mismatch. This trial does not validate the accuracy of real-world ratings.
+
+## Scale and scalability
+
+Scale describes the size of a deployment or test. Scalability describes what happened to a metric as resources or workload changed. A statement about processing a million orders at one site can establish volume. The agent needs a separate observation such as throughput doubling when the number of workers doubles to assess scalability.
+
+The agent checks for scaling evidence when selecting an independent study, before calling the scoring model, when building the list of citation choices, and when validating the returned assessment. A missing observation leaves the case in review. A plateau can be relevant evidence of a limitation. The matcher identifies the topic and leaves the strength of the rating to the model. It cannot prove that a change caused the reported result.
+
+A manual check of five public abstracts included three explicit relationships between performance and load or resources. The matcher found the statements about [replicas](https://arxiv.org/abs/1312.0742v1), [system load](https://arxiv.org/abs/2004.05046v1) and [cache nodes](https://arxiv.org/abs/0808.3546v1). It withheld [a throughput claim without an explicit changing input](https://arxiv.org/abs/2409.01749v1) and [a statement about communication overhead and sequence length](https://arxiv.org/abs/2511.09741v1). These examples informed the English patterns. Other metric names, units and statements split across sentences can still be missed. No paper received a score in this check.
+
+With the scalability filter enabled, the full synthetic Qwen3 replay selected the assigned evidence for all twelve indicators. It scored opportunity at 50, impact at 56.25 and future potential at 50. The mean of 52.08 was below 75, so the agent rejected the fictional case. This checks citation selection and threshold handling on one example. It does not validate the numerical ratings on real technologies.
+
+## Coverage and rechecks
+
+Run `python -m backend.intelligence.status` to inspect the local database in a read-only transaction. Each candidate contributes to one latest state. Assessed includes ordinary reviews, emerging signals, rejected items and verified discoveries. An old review with no classification counts as an ordinary review. The reason counts combine both kinds of review. Research and comparison count entries into those graph steps, including rechecks that reuse an earlier finding. A comparison can stop before a score is calculated. Scored includes below-threshold results as well as approved results. No document text or credentials appear in the output.
+
+To recheck eligible signals with the local model running, use `python -m backend.intelligence.runner --source arxiv --limit 2 --signals-only`. This excludes new candidates and ordinary reviews. The queue respects provider cooldowns. An earlier report version makes an emerging signal eligible without waiting the usual 24 hours. Reassessment appends a record. The previous result remains visible until a new decision succeeds. The API retry timestamp describes eligibility and cannot guarantee source availability.
+
+For arXiv papers the agent prefers sentences describing an introduced method, a dataset or a measured outcome. A background-only quote or a placeholder change such as “new” is insufficient for the emerging list. English wording rules can miss valid contributions and cannot verify the model's interpretation. Other checks, including independent replication, still apply to scoring.
+
+An arXiv assessment can need the primary record and two searches. The runner checks for three remaining paper requests before starting a candidate, or two when its primary feed is already available in the batch. If there are fewer, the candidate stays queued and no model call is spent on it. This can leave unused requests when a short search would have sufficed. Retries also consume the request budget and can still defer a partially completed assessment.
+
+If the proposed baseline matches the subject at the start of the paper title, comparison stops before scoring. For emerging results the API shows that baseline as unknown and adds a comparison warning. The original extraction remains in the assessment history for auditing. This check only recognizes exact matches after normalizing case and whitespace.
+
+## Paper identity and search history
+
+The agent first looks for a distinctive title label, preserving model versions and suffixes. A label before a colon takes precedence over subtitle terms. Ordinary hyphenated title case such as “Natural-Language” does not qualify on its own.
+
+When an arXiv title lacks a distinctive label, the agent also checks the primary abstract for one explicit mixed-case name in an introduction such as “We introduce ExampleBench, a benchmark”. Multiple different names, arbitrary mentions and model-generated suggestions cannot supply this search term. The search still uses the fixed arXiv endpoint and at most two queries.
+
+For an abstract-only name, a later study must explicitly reference the original arXiv identifier or its full title of at least 32 characters. A conflicting version of the same identifier prevents the name from qualifying. The study must also make a direct statement about replication. An older paper sharing that name cannot corroborate or contradict the newer paper on this basis. The date check uses the returned version's update date. This conservative rule can miss valid citations in a bibliography outside the abstract.
+
+The report API exposes the stored `replication_search` summary when available. It includes the search count, distinct versions screened after excluding the original, and named claims. `introduced_name` records an abstract-derived term. `predating_primary` counts older versions when present. A zero claim count describes only these queries. Earlier reports without a search summary return null.
+
+The fifth report version separates the extraction version from the search rules. Fourth-version findings can be reused when the provider and primary document hash match. Rechecks still repeat the external searches. A changed document or incompatible extraction version requires a fresh model call.
+
+In a manual recheck, [ReasonBench](https://arxiv.org/abs/2612.37882v1) yielded seven other versions, all older than the primary. [MathStack-DE](https://arxiv.org/abs/2612.37875v1) returned only the primary after the generic subtitle term was removed. Neither received a verified score.
+
+## Grouped arXiv lookups
+
+With the local model running, use `python -m backend.intelligence.runner --source arxiv --limit 5`. The limit is the maximum number of candidates to consider. The runner can retrieve up to five distinct arXiv records in one request. It keeps that response in memory until the batch ends. Each candidate gets only its matching abstract and its own independent evidence searches.
+
+The agent matches by identifier and normalized title even if the service changes the order. Missing, duplicate or mismatched arXiv records defer the affected assessment. If the queue requests different versions of the same paper, the runner uses separate requests for that batch. It never combines searches, raises the six-attempt limit or bypasses a cooldown. A deferred candidate remains eligible for a later manual batch.
+
+For five queued papers with one short search each and no retries, the offline test completes four assessments in five requests. It leaves the last request unused because a fifth assessment might need two searches. The same budget previously allowed two assessments with separate primary requests and the same reservation rule. Crowded searches can reduce the number completed.
+
+## Direct citations in replication searches
+
+Report version 6 includes the numeric arXiv identifier as an alternative abstract search term in the existing queries. This helps find papers that omit the product name. The number alone cannot establish a match. A statement such as “We replicated the main results of arXiv:2501.10001” can proceed to comparison. A passing citation or a claim about rebuilding code cannot. The same checks apply when selecting passages for the model and validating its answer.
+
+The matcher accepts an unversioned citation or the requested version. An explicit different version of the same paper blocks confirmation even when a project name matches. A reported failure for the requested version still counts as conflicting evidence. The search covers abstracts only and can miss references that appear solely in the paper's bibliography.
+
+## Research plans for emerging signals
+
+Starting with report version 7, the agent records a `research_plan` when it cannot find an eligible independent study. The emerging API returns null for older reports without a plan. The plan does not schedule work or award points.
+
+- `needed` lists independent replication and any unresolved requirements for a distinct baseline or a quantified gain. These are prerequisites for comparison. Meeting them alone does not guarantee a score.
+- `baseline_issue` explains a missing, unspecified or self-referential comparator. The API displays an invalid baseline as `unknown` while retaining the original extraction internally. A result for a different release cannot supply the missing baseline.
+- `missing_primary_topics` lists topics for which the agent cannot find a selectable sentence in the primary source. The study can supply these details. A keyword match does not prove the claim.
+
+The agent prefers pairs that include a quantified comparison, then those covering more required topics, including customer need and reachable users. Conflict checks still run first. Ranking does not use a model's proposed rating.
+
+### Offline score checks
+
+Use `backend.intelligence.runner.replay_score(saved, docs, cutoff)` with a scored assessment, the exact primary and study in citation order, and the original assessment time. It checks metadata and abstract hashes before rerunning the current decision rules with the recorded judgments and threshold. It makes no network or model calls. A mismatch raises `ValueError`. This checks consistency under the current rules. It cannot recover missing abstracts or independently validate model judgments.
+
+The batch now checks every scored result, including below-threshold rejections, before inserting it. It serializes the report, reuses the two in-memory documents, and replays the graph with the recorded model outputs. A mismatch defers the assessment, leaving earlier decisions unchanged. Successful scored reports include `score_cutoff` and `score_replayed`. The exact cutoff is excluded from the daily deduplication key.
+
+To check against the original source files, run `python -m backend.intelligence.replay ASSESSMENT_ID PRIMARY.json STUDY.json` using the assessment row ID and exact normalized Document JSON files. For software comparisons the primary must contain the same release delta the model received. The command reads PostgreSQL in a read-only transaction. It requires a recorded cutoff and does not download missing material. The agent does not automatically archive full documents. This check reproduces the decision for the selected evidence pair. It cannot establish that the original search found every relevant study.
+
+For the stored-citation check, use `python -m backend.intelligence.replay ASSESSMENT_ID` without source files. The local API exposes `assessment_id` separately from the candidate ID. This check recomputes the three axes, overall score, threshold decision and explanation from recorded judgments. It checks a checksum of the cited inputs against the one recorded after the full replay. It cannot recover a source document, validate a model interpretation or detect deliberate replacement of both data and checksum.
+
+The verified list and status report check scored publication records before counting them as verified. Reports without a successful replay and matching checksum are withheld, including legacy reports. A later invalid decision cannot bring an older one back into view.
+
+Run `PYTHONPATH=. python tests/score_replay_smoke.py` after ingestion to check both sides of the threshold with synthetic records inside a rolled-back transaction.
+
+
+## Evidence checks in report version 8
+
+Ten indicators have topic filters. The other two have separate checks for a quantified gain over the baseline and a direct replication claim. When choosing a study, the agent checks which primary evidence gaps the study can fill. If the selected pair still lacks a required topic, the agent holds the case for review before requesting a rating.
+
+The model’s output schema limits each filtered indicator and replication to eligible sentence IDs or an unknown response. It can select an eligible sentence or mark the evidence unknown. The agent checks every citation again before scoring. Each excerpt must equal a full sentence available to the model. A substring that leaves out a qualification cannot pass. Evidence outside the 16 to 600 character range cannot fill a gap.
+
+| Indicator | Example of relevant evidence | Insufficient by itself |
+| --- | --- | --- |
+| Products | A platform integrates the device | A proposed integration |
+| Scale | A field trial processed 20 million orders | Potential market size |
+| Feasibility | A prototype ran on standard hardware | A plan to build one |
+| Adoption | Customers paid for subscriptions | Customers requested a demo |
+| Readiness | The release includes an uptime guarantee | Regulatory approval is pending |
+
+The filters look for English phrases and exclude some speculative or negative statements. They can miss valid evidence, including negative outcomes, or match a statement about the wrong subject. Missing information remains unknown. A matching sentence does not establish that the model assigned an appropriate rating.
+
+In the version 8 synthetic ParcelFlow trial, an expanded prompt missed scalability and selected a resource demand passage for customer need. After tightening that filter, adding a duplicate passage map to the model input led to five missing citations. Both runs went to review without a score. Retaining the shorter prompt and enforcing the new filters in the output schema produced twelve matching citations and a reproducible 52.08 overall score, below 75. This is a single development example used in tuning, so it cannot measure general accuracy.
