@@ -7,7 +7,9 @@ from .policy import (
     Evaluation,
     Finding,
     eligible,
+    evidence_gaps,
     measured_comparison,
+    missing_topics,
     norm,
     preflight,
     quoted,
@@ -22,6 +24,7 @@ class State(TypedDict, total=False):
     decision: str
     reason: str
     finding: Finding
+    evidence_gaps: dict[str, str]
     evaluation: Evaluation
     scores: dict
 
@@ -63,7 +66,18 @@ def build(research, infer, now, threshold):
         independent = [x for x in studies if eligible(p, x, now)]
         if not independent:
             return stop("no independent replication")
-        return {"docs": [p, independent[0]]}
+        # Prefer a pair that can support all mandatory checks. Never rank
+        # by size of the reported improvement or by model-generated scores.
+        baseline = s["finding"].baseline
+        primary_gain = measured_comparison(p.body, baseline)
+
+        def coverage(study):
+            measured = measured_comparison(study.body, baseline)
+            gaps = missing_topics([p, study])
+            return (primary_gain or measured, -len(gaps), measured)
+
+        selected = max(independent, key=coverage)
+        return {"docs": [p, selected]}
 
     def compare(s):
         f = s["finding"]
@@ -76,11 +90,14 @@ def build(research, infer, now, threshold):
             return stop("baseline missing from primary")
         if not any(measured_comparison(d.body, f.baseline) for d in s["docs"]):
             return stop("missing quantified comparison")
+        gaps = missing_topics(s["docs"])
+        if gaps:
+            return {**stop("missing indicator evidence"), "evidence_gaps": gaps}
         evaluation = infer(Evaluation, s["docs"], now)
         try:
             scores = score(evaluation, s["docs"], f.baseline)
         except ValueError as exc:
-            return stop(str(exc))
+            return {**stop(str(exc)), "evidence_gaps": evidence_gaps(evaluation)}
         return {"scores": scores, "evaluation": evaluation}
 
     def decide(s):

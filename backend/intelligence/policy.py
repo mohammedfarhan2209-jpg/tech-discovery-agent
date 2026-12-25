@@ -140,45 +140,127 @@ def eligible(p, d, now):
     )
 
 
+# Accept only explicit positive comparisons. A number near a product name
+# could describe a different metric, the baseline's advantage or a target.
+UNCERTAIN_GAIN = re.compile(
+    r"\b(?:may|might|could|would|should|will|aim\w*|hope\w*|plan\w*|propos\w*|"
+    r"hypothetical|predict\w*|forecast\w*|estimat\w*|target\w*|expect\w*|"
+    r"not|no|never|fail\w*|unable|without|neither|unconfirmed|disput\w*|"
+    r"incorrect\w*|false\w*|if|unless|cannot|but|however)\b|n['’]t\b|\?"
+)
+DELTA = r"(?<![\w.+−-])(?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)\s*"
+PERCENT = DELTA + "%"
+RATIO = r"(?<![\w.+−-])(?:(?:[2-9]|[1-9]\d+)(?:\.\d+)?|1\.\d*[1-9]\d*)\s*[x×]"
+METRICS = (
+    ("lower", "latency|runtime", "ms|seconds?"),
+    ("lower", "power consumption", "watts?"),
+    ("lower", "energy use|energy consumption|memory use|memory usage|costs?", ""),
+    ("lower", "error rate", "percentage points?"),
+    ("higher", "accuracy|precision|recall", "percentage points?"),
+    ("higher", "throughput|speed|performance", "tokens/s|fps"),
+)
+
+
+def gain_patterns():
+    yield rf"(?:{PERCENT}|{RATIO}) faster"
+    for direction, metrics, units in METRICS:
+        amount = DELTA + rf"(?:%|{units})" if units else PERCENT
+        verb = (
+            "cut|reduced|lowered"
+            if direction == "lower"
+            else "raised|increased|improved"
+        )
+        yield rf"{amount} {direction} (?:{metrics})"
+        yield rf"\b(?:{verb}) (?:{metrics}) by {amount}"
+
+
+GAIN = "(?:" + "|".join(gain_patterns()) + ")"
+
+
+def sentences(text):
+    return [norm(s) for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+
+
 def measured_comparison(text, baseline):
-    """Require a named comparator and quantified outcome in one sentence."""
-    if len(norm(baseline)) < 3:
+    """Require a measured gain explicitly attributed against the named baseline."""
+    name = norm(baseline)
+    if len(name) < 3 or name in {"unknown", "none", "n/a"}:
         return False
-    return any(
-        re.search(
-            r"(?<![\w-])" + re.escape(norm(baseline)) + r"(?![\w-])", norm(sentence)
-        )
-        and not re.search(
-            r"\b(?:might|could|would|hypothetical|predicted|forecast|estimated|targeting|expected|not|never|failed)\b",
-            sentence,
-            re.IGNORECASE,
-        )
-        and re.search(
-            r"(?<![\w.])\d+(?:[.]\d+)?\s*(?:%|×|x\b|ms\b|seconds?\b|watts?\b|points?\b|tokens/s\b|fps\b)",
-            sentence,
-            re.IGNORECASE,
-        )
-        and re.search(
-            r"\b(?:than|versus|vs|over|compared|faster|lower|higher|outperform\w*|improv\w*|reduc\w*|gain\w*)\b",
-            sentence,
-            re.IGNORECASE,
-        )
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
+    target = re.escape(name) + r"(?![\w-]|\.\d| (?:v(?:ersion )?)?\d)"
+    comparison = rf"(?:than|versus|vs|over|compared (?:with|to)) (?:the )?{target}"
+    pattern = re.compile(
+        rf"{GAIN} {comparison}|\boutperform(?:ed|ing|s)? (?:the )?{target} by {PERCENT}"
     )
+    return any(
+        not UNCERTAIN_GAIN.search(sentence) and pattern.search(sentence)
+        for sentence in sentences(text)
+    )
+
+
+# These patterns screen relevance. They do not establish the strength of evidence.
+OPPORTUNITY_TOPICS = {
+    "need": re.compile(
+        r"\b(?:needs?|demand|asked|requested|problems?|bottlenecks?|shortages?|"
+        r"loss(?:es)?|missed|delays?|delayed|failures?|struggl\w*|unmet|pain points?)\b"
+    ),
+    "reachable_users": re.compile(
+        r"\b(?:reach(?:es|able)?|distribut(?:ion|ors?)|serves?|eligible|"
+        r"potential (?:users|customers)|customer base|installed base|subscribers?)\b"
+    ),
+}
+
+TOPICS = {
+    "developer_access": re.compile(
+        r"\b(?:sdks?|apis?|developer (?:kits?|tools?|access|documentation)|"
+        r"source code|open[- ]source|public (?:repository|libraries|library))\b"
+    ),
+    "switching_ease": re.compile(
+        r"\b(?:migrat(?:e|ed|ing|ion)|porting|drop[- ]in|backward[s]? compatible|"
+        r"compatibility|switching costs?|without (?:any )?code changes)\b"
+    ),
+}
+
+
+def missing_topics(docs):
+    return {
+        key: "missing"
+        for key, pattern in TOPICS.items()
+        if not any(pattern.search(norm(doc.body)) for doc in docs)
+    }
+
+
+def evidence_gaps(evaluation):
+    """Name missing or off-topic evidence without retaining rejected model text."""
+    gaps = {}
+    for keys in AXES.values():
+        for key in keys:
+            item = evaluation.indicators.get(key)
+            if item is None:
+                gaps[key] = "missing"
+            elif (
+                pattern := TOPICS.get(key) or OPPORTUNITY_TOPICS.get(key)
+            ) and not pattern.search(norm(item.excerpt)):
+                gaps[key] = "off topic"
+    return gaps
 
 
 def score(e, docs, baseline):
     if e.conflict or set(e.indicators) != {k for keys in AXES.values() for k in keys}:
         raise ValueError("incomplete or conflicting assessment")
-    kind, sentences = matches(docs[0].title, docs[1].body)
+    kind, confirmations = matches(docs[0].title, docs[1].body)
     replication = e.indicators["replication"]
     if kind != "study" or not any(
         norm(e.confirmation).rstrip(".") == sentence.rstrip(".")
         and norm(replication.excerpt) in sentence
-        for sentence in sentences
+        for sentence in confirmations
     ):
         raise ValueError("ambiguous confirmation")
-    if not measured_comparison(e.indicators["measured_gain"].excerpt, baseline):
+    gain = e.indicators["measured_gain"]
+    if not any(
+        norm(gain.excerpt).rstrip(".") == sentence.rstrip(".")
+        and measured_comparison(sentence, baseline)
+        for sentence in sentences(docs[gain.source].body)
+    ):
         raise ValueError("unquantified gain")
     if any(
         len({norm(e.indicators[k].excerpt) for k in keys}) < 2 for keys in AXES.values()
@@ -191,6 +273,8 @@ def score(e, docs, baseline):
             raise ValueError("unsupported indicator")
         if key == "replication" and (item.source != 1 or item.value < 2):
             raise ValueError("weak replication")
+    if evidence_gaps(e):
+        raise ValueError("off-topic indicator")
     axes = {
         axis: sum(e.indicators[k].value for k in keys) * 6.25
         for axis, keys in AXES.items()

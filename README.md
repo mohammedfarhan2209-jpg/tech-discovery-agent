@@ -47,3 +47,13 @@ Phase 3 also supports [source-specific analysis and release-note checks](docs/in
 See [release comparison validation](docs/intelligence.md#release-comparison-validation) for how repeated changelog entries and maintenance updates are filtered.
 
 [Paper links and version checks](docs/intelligence.md#paper-links-and-version-checks) explains how the agent resolves arXiv links from Hacker News and checks which version a study reproduced.
+
+Phase 3 now [refines crowded evidence searches](docs/intelligence.md#independent-evidence-search) and includes a [local model trial](docs/intelligence.md#synthetic-signal-trial) for advances, routine updates, proposals and negative results.
+
+See [scoring safeguards](docs/intelligence.md#scoring-safeguards) for the supported comparisons, source checks and manual scoring trial.
+
+The [evidence selection notes](docs/intelligence.md#evidence-selection-and-missing-information) explain how the agent links each rating to a source passage and flags missing developer access or migration evidence.
+
+The [real abstract replay](docs/intelligence.md#real-abstract-replay) checks whether the agent distinguishes reproducing an implementation from reproducing a reported outcome.
+
+Run the [second abstract sample](docs/intelligence.md#second-abstract-sample) and [full synthetic scoring trial](docs/intelligence.md#full-synthetic-scoring-trial) to check replication decisions and citation relevance.

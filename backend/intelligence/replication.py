@@ -6,7 +6,7 @@ ACTION = re.compile(
     r"\b(?:reproduc(?:e[ds]?|ing|tion)|replicat(?:e[ds]?|ing|ion))\b", re.IGNORECASE
 )
 NEGATIVE = re.compile(
-    r"\b(?:not|never|no|cannot|unable|fail(?:ure|s|ed)?|unsuccessful(?:ly)?|contradict\w*|inconsistent|neither|without|only partially|except|couldn['’]t|didn['’]t|can['’]t)\b",
+    r"\b(?:not|never|no|cannot|unable|fail(?:ure|s|ed)?|unsuccessful(?:ly)?|contradict\w*|incorrect (?:claims?|assumptions?|results?|findings?)|inconsistent|neither|without|only partially|except|couldn['’]t|didn['’]t|can['’]t)\b",
     re.IGNORECASE,
 )
 UNCERTAIN = re.compile(
@@ -16,6 +16,10 @@ UNCERTAIN = re.compile(
 
 
 def labels(title):
+    # A plus suffix may designate a distinct follow-up model.
+    plus = re.match(r"([A-Za-z][\w-]{1,40}\+{1,2})(?=$|[\s:,])", title)
+    if plus:
+        return [plus[1]]
     # A release number identifies the subject. Dropping it can turn a result
     # for an older model into apparent confirmation of a newer one.
     versioned = re.match(
@@ -49,6 +53,25 @@ def labels(title):
             "THE",
         }
     ]
+    # A long, single-word name may have only an initial capital.
+    prefix = title.partition(":")[0].strip()
+    if re.fullmatch(r"[A-Z][a-z]{7,39}", prefix) and prefix not in {
+        "Abstract",
+        "Analysis",
+        "Approach",
+        "Background",
+        "Conclusion",
+        "Discussion",
+        "Evaluation",
+        "Experiment",
+        "Introduction",
+        "Overview",
+        "Research",
+        "Replication",
+        "Reproduction",
+        "Supplement",
+    }:
+        names.insert(0, prefix)
     full = " ".join(re.findall(r"[A-Za-z0-9-]+", title))[:160]
     if len(full) >= 10:
         names.append(full)
@@ -60,16 +83,23 @@ def normalize(text):
 
 
 def subject(name):
-    return r"(?<![\w-])" + re.escape(name) + r"(?![\w-]|\.\d|\s+(?:v(?:ersion\s+)?)?\d)"
+    return (
+        r"(?<![\w-])" + re.escape(name) + r"(?![\w+-]|\.\d|\s+(?:v(?:ersion\s+)?)?\d)"
+    )
 
 
 def direct_claim(sentence, names):
     # Keep the actor, action and subject together, even in multi-clause text.
     modifiers = r"(?:(?:independently|successfully|also)\s+)*"
-    outcome = r"(?:results|findings|performance)"
+    # Rebuilding code, weights or a dataset does not confirm an outcome.
+    outcome = r"(?:(?:reported|central|main|original|published|key)\s+)?(?:results?|findings?|performance|claims?)\b"
     for name in names:
         term = subject(name)
-        target = rf"(?:the\s+)?(?:{outcome}\s+(?:of|for|from)\s+)?{term}"
+        target = (
+            rf"(?:the\s+)?(?:{outcome}\s+(?:of|for|from)\s+{term}"
+            rf"|{term}(?:['’]s)?\s+{outcome})"
+            r"(?!\s+(?:logs?|tables?|files?|charts?|plots?|code|scripts?|datasets?|implementation|pipeline|figures?)\b)"
+        )
         if re.search(
             rf"\bwe\s+{modifiers}(?:replicate|reproduce)d?\s+{target}",
             sentence,
@@ -77,7 +107,7 @@ def direct_claim(sentence, names):
         ):
             return True
         if re.search(
-            rf"{target}(?:['’]s)?(?:\s+{outcome})?\s+(?:was|were)\s+{modifiers}(?:replicated|reproduced)\b",
+            rf"{target}\s+(?:was|were)\s+{modifiers}(?:replicated|reproduced)\b",
             sentence,
             re.IGNORECASE,
         ):

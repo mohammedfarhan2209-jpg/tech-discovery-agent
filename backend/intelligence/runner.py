@@ -135,7 +135,10 @@ def analyze(row, tools, model, now, threshold, previous=None):
             return Finding.model_validate(history["finding"])
         return model(schema, docs, cutoff)
 
-    result = assess(doc, lambda p: followup(p, tools), infer, now, threshold)
+    audit = {}
+    result = assess(doc, lambda p: followup(p, tools, audit), infer, now, threshold)
+    if audit:
+        result["replication_search"] = audit
     if comparison:
         result["release_comparison"] = comparison
     result["primary_hash"] = digest(doc.model_dump(mode="json"))

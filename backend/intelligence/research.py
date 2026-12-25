@@ -10,11 +10,24 @@ from .replication import labels, matches
 from .software import software
 
 
-def papers(body):
+def entries(body):
     raw = body.decode("utf8")
     if "<!" in raw or "\x00" in raw:
         raise ValueError("unsafe xml")
-    for entry in ET.fromstring(raw).findall("{*}entry"):
+    feed = ET.fromstring(raw)
+    if feed.tag.split("}")[-1] != "feed":
+        raise ValueError("unexpected paper response")
+    return feed.findall("{*}entry")
+
+
+def papers(body):
+    yield from documents(entries(body))
+
+
+def documents(records):
+    for entry in records:
+        if entry.findtext("{*}title", "").strip().casefold() == "error":
+            raise ValueError("paper search error")
         key = entry.findtext("{*}id", "").split("/")[-1]
         if not re.fullmatch(r"\d{4}\.\d{4,5}v\d+", key):
             continue
@@ -56,17 +69,39 @@ def primary(row, get):
     return None
 
 
-def followup(doc, get):
+def followup(doc, get, audit=None):
     names = labels(doc.title)
     if not names:
         return []
     query = "+OR+".join("all:" + quote('"' + name + '"') for name in names)
-    path = "/api/query?search_query=" + query + "&max_results=8"
+    actions = "+OR+".join(
+        "abs:" + word for word in ("replicate", "replicated", "reproduce", "reproduced")
+    )
+    focused = f"%28{query}%29+AND+%28{actions}%29"
     results = []
-    for study in papers(get("papers", path)):
-        if re.sub(r"v\d+$", "", doc.url) == re.sub(r"v\d+$", "", study.url):
-            continue
-        kind, _ = matches(doc.title, study.body)
-        if kind != "unconfirmed":
-            results.append(study.model_copy(update={"kind": kind}))
+    seen = set()
+    original = paper_id(doc.url)
+    for search in (query, focused):
+        path = "/api/query?search_query=" + search + "&max_results=8"
+        page = entries(get("papers", path))
+        if len(page) > 8:
+            raise ValueError("paper search exceeded result limit")
+        for study in documents(page):
+            identifier = paper_id(study.url)
+            if not identifier or identifier in seen:
+                continue
+            if original and original.partition("v")[0] == identifier.partition("v")[0]:
+                continue
+            seen.add(identifier)
+            kind, _ = matches(doc.title, study.body)
+            if kind != "unconfirmed":
+                results.append(study.model_copy(update={"kind": kind}))
+        if audit is not None:
+            audit["searches"] = audit.get("searches", 0) + 1
+            audit["unique_versions_screened"] = len(seen)
+            audit["named_claims"] = len(results)
+        # Only refine a saturated first search. A failed second request must
+        # propagate so a partial result cannot replace a previous assessment.
+        if len(page) < 8:
+            break
     return results
