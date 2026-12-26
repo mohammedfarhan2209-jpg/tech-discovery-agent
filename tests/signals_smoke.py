@@ -75,7 +75,13 @@ def check():
         assert cid
         before = coverage(db)
         add("emerging", "review", 25)
-        assert pending(db, 2)[0][0] == cid
+        # Existing signals can be older than this 25-hour fixture. Check the
+        # actual priority and alternation contract without assuming a fresh DB.
+        due_ids = [r[0] for r in pending(db, before["candidates"], signals_only=True)]
+        assert cid in due_ids
+        first, second = pending(db, 2)
+        assert first[0] == due_ids[0] and first[-1]["classification"] == "emerging"
+        assert (second[-1] or {}).get("classification") != "emerging"
         add("emerging", "review", 0, REPORT_VERSION - 1)
         stale = current("emerging")[0]
         assert stale["research_plan"] is None

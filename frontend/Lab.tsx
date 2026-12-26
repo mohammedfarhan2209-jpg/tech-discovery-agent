@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getJSON } from "./data";
 
 import {
   Radar,
@@ -21,9 +22,10 @@ export function Lab() {
     setError(false);
     setResult(undefined);
     try {
-      const response = await fetch("/api/simulation/" + active);
-      if (!response.ok) throw Error();
-      const data: Result = await response.json();
+      const data: Result = await getJSON(
+        "/api/simulation/" + active,
+        AbortSignal.timeout(20000),
+      );
       explain(data.decision);
       setResult(data);
     } catch {

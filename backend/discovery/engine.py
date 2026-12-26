@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 from datetime import timedelta
 from xml.etree.ElementTree import ParseError
 
@@ -136,9 +137,9 @@ def scan(db, client, collectors=COLLECTORS):
         db.execute("SELECT pg_advisory_unlock(8391201)")
 
 
-def manual():
+def manual(*, connection=None):
     with (
-        connect() as db,
+        connect() if connection is None else nullcontext(connection) as db,
         httpx.Client(
             timeout=15,
             headers={

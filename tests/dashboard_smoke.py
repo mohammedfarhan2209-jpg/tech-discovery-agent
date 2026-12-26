@@ -65,6 +65,11 @@ def check(browser, width):
     errors = []
     page.on("pageerror", lambda error: errors.append(error))
     failure = False
+    schedule = {
+        "scheduled": True,
+        "next_scan": STAMP,
+        "worker": {"phase": "cooldown", "updated": STAMP, "assessment_due": STAMP},
+    }
 
     def data(route):
         assert route.request.method == "GET"
@@ -92,7 +97,11 @@ def check(browser, width):
         if failure and path == "verified":
             return route.fulfill(status=503, json={"detail": "Unavailable"})
         route.fulfill(
-            json={"verified": [VERIFIED], "emerging": [SIGNAL], "status": STATUS}[path]
+            json={
+                "verified": [VERIFIED],
+                "emerging": [SIGNAL],
+                "status": {**STATUS, **schedule},
+            }[path]
         )
 
     page.route("**/api/**", data)
@@ -152,6 +161,14 @@ def check(browser, width):
     expect(page.get_by_role("alert")).to_have_count(0)
     page.get_by_text("View activity").click()
     expect(page.locator("table")).to_contain_text("Failed · timeout")
+    expect(page.get_by_text("Waiting for source cooldowns")).to_be_visible()
+    expect(page.get_by_text("Next scan ·", exact=False)).to_be_visible()
+    schedule.update(next_scan=None, worker={"phase": "low_disk", "updated": STAMP})
+    page.get_by_role("button", name="Refresh").click()
+    expect(
+        page.get_by_text("Paused because storage is low.", exact=False)
+    ).to_be_visible()
+    expect(page.get_by_text("Next scan ·", exact=False)).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     assert not errors, errors
     page.close()

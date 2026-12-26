@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Sign in · Tech Discovery Agent</title>
+  <link rel="stylesheet" href="/login.css">
+</head>
+<body>
+  <main>
+    <svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true">
+      <rect width="40" height="40" rx="12" fill="#3458f5"/>
+      <g stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" fill="none">
+        <path d="M8 14 20 8 32 14 20 20Z" fill="white"/><path d="M8 20 20 26 32 20M8 26 20 32 32 26"/>
+      </g>
+    </svg>
+    <h1>Tech Discovery Agent</h1>
+    <p>Enter your access key to view the private dashboard.</p>
+    <form action="/auth/login" method="post">
+      <label for="token">Access key</label>
+      <input type="password" id="token" name="token" autocomplete="current-password" maxlength="64" required>
+      <!--error-->
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>

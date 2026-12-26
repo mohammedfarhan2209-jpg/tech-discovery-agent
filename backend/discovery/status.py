@@ -3,6 +3,7 @@ from psycopg.rows import dict_row, tuple_row
 
 from ..db import connect
 from ..intelligence.status import coverage
+from ..schedule_state import status as schedule_status
 
 
 def report():
@@ -27,8 +28,7 @@ def report():
                 "sources": sources,
                 "unverified": counts["pending"] + counts["review"] + counts["emerging"],
                 "counts": counts,
-                "scheduled": False,
-                "next_scan": None,
+                **schedule_status(),
             }
     except (OSError, Error):
         return {"error": "storage unavailable", "scheduled": False}

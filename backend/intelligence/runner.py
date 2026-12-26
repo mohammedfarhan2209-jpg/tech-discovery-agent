@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from xml.etree.ElementTree import ParseError
@@ -264,11 +265,11 @@ def analyze(row, tools, model, now, threshold, previous=None, *, memory=None):
     return result
 
 
-def batch(provider, limit=1, source=None, signals_only=False):
+def batch(provider, limit=1, source=None, signals_only=False, *, connection=None):
     if not 1 <= limit <= 5:
         raise ValueError
     with (
-        connect() as db,
+        connect() if connection is None else nullcontext(connection) as db,
         httpx.Client(
             timeout=15,
             headers={
@@ -282,6 +283,7 @@ def batch(provider, limit=1, source=None, signals_only=False):
             raise RuntimeError("scan in progress")
         rows = pending(db, limit, source, signals_only)
         tools = Tools(db, client, rows)
+        assessed = 0
         for cid, *row, previous in rows:
             if not tools.can_start(row[0], row[3]):
                 print(
@@ -362,6 +364,7 @@ def batch(provider, limit=1, source=None, signals_only=False):
                     Jsonb(data),
                 ),
             )
+            assessed += 1
             print(
                 json.dumps(
                     {
@@ -374,6 +377,8 @@ def batch(provider, limit=1, source=None, signals_only=False):
                 ),
                 flush=True,
             )
+
+        return {"assessed": assessed, "deferred": len(rows) - assessed}
 
 
 if __name__ == "__main__":

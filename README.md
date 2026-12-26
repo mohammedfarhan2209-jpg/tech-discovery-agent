@@ -12,6 +12,8 @@ Phase 5 adds [agent memory and recovery](docs/memory.md). The agent can reuse a 
 
 Phase 6 adds [offline evaluation results and instructions](docs/evaluation.md). Run `sh scripts/check-phase6.sh` against an initialized development database to check evidence dates, decisions, citations and duplicates. The local model trial uses separate private inputs.
 
+Phase 7 provides a [private HTTPS entry point and opt-in discovery worker](docs/operations.md). Run `sh scripts/check-phase7.sh` for the local acceptance suite. Scheduling and deployment are off by default. The development server below has no sign-in.
+
 ## Local setup
 
 Tested with Python 3.12, uv, Node 24 and npm 11. From the project root run the following commands.

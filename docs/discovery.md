@@ -27,7 +27,7 @@ Sampling can miss developments between runs. Exact source IDs, canonical URLs an
 
 Only hardcoded HTTPS API roots are contacted. Redirects are refused. Each response is bounded to 4 MB. Requests have a 15 second inactivity timeout and at most two retries for transport and server errors. Rate limit signals defer processing. Requests are sequential with pauses per source. Per-run request caps are 6 arXiv, 6 GitHub, 30 Hacker News and 3 Crossref. Minimum scan spacing per source is 60, 900, 300 and 60 seconds respectively. Shared IP consumers may have used part of the provider quota already.
 
-A PostgreSQL advisory lock excludes concurrent scans. Each source commits candidate records, observations and its checkpoint together. ETags enable conditional requests when available. Unexpected interruptions are flagged on the next scan. A cooldown is recorded as a skipped source. The worker tick implements interval eligibility and defaults off. No background timer, scheduled workflow or paid fallback is installed.
+A PostgreSQL advisory lock excludes concurrent scans. Each source commits candidate records, observations and its checkpoint together. ETags enable conditional requests when available. Unexpected interruptions are flagged on the next scan. A cooldown is recorded as a skipped source. The [separate foreground worker](operations.md#worker-operation) checks interval eligibility and defaults off. No background timer, scheduled workflow or paid fallback is installed.
 
 ## Validation
 

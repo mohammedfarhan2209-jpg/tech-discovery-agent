@@ -15,6 +15,7 @@ from .discovery.status import report
 from .graph import Scenario, simulate
 from .intelligence.memory import timeline
 from .intelligence.queue import reports
+from .schedule_state import status as schedule_status
 
 
 class Settings(BaseSettings):
@@ -24,28 +25,26 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 allowed_hosts = ["localhost", "127.0.0.1"]
 preview_host = os.environ.get("CODEX_PREVIEW_HOST", "")
 if re.fullmatch(r"[a-z0-9-]+--preview\.chatgpt\.site", preview_host):
     allowed_hosts.append(preview_host)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 
 
-@app.middleware("http")
 async def security(request, call_next):
+    private_mode = getattr(request.app.state, "private", False)
     response = await call_next(request)
     # Allow only the authenticated preview host to embed in the ChatGPT panel.
     ancestor = (
         "https://chatgpt.com"
-        if preview_host and request.url.hostname == preview_host
+        if preview_host and request.url.hostname == preview_host and not private_mode
         else "'none'"
     )
     response.headers.update(
         {
-            "Content-Security-Policy": f"default-src 'self'; frame-ancestors {ancestor}; object-src 'none'; base-uri 'none'",
+            "Content-Security-Policy": f"default-src 'self'; frame-ancestors {ancestor}; object-src 'none'; base-uri 'none'; form-action 'self'",
             "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
+            "Referrer-Policy": "same-origin" if private_mode else "no-referrer",
             "Cache-Control": "no-store",
         }
     )
@@ -55,27 +54,40 @@ async def security(request, call_next):
     return response
 
 
-@app.get("/api/health")
 def health():
     return {
         "api": "ok",
         "mode": "simulation",
-        "schedule": False,
+        "schedule": schedule_status()["scheduled"],
         "database": db.status(),
         "inference": False,
         **settings.model_dump(),
     }
 
 
-@app.get("/api/simulation/{case}")
 def simulation(case: Scenario):
     return simulate(case)
 
 
-app.get("/api/history/{candidate_id}")(timeline)
-app.get("/api/discovery/status")(report)
-app.get("/api/intelligence/{kind}")(reports)
-
 dist = Path(__file__).resolve().parents[1] / "frontend/dist"
-if dist.is_dir():
-    app.mount("/", StaticFiles(directory=dist, html=True))
+
+
+def build_app(access=None):
+    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    api.state.private = access is not None
+    if access is None:
+        api.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
+    else:
+        api.middleware("http")(access)
+    api.middleware("http")(security)
+    api.get("/api/health")(health)
+    api.get("/api/simulation/{case}")(simulation)
+    api.get("/api/history/{candidate_id}")(timeline)
+    api.get("/api/discovery/status")(report)
+    api.get("/api/intelligence/{kind}")(reports)
+    if dist.is_dir():
+        api.mount("/", StaticFiles(directory=dist, html=True))
+    return api
+
+
+app = build_app()

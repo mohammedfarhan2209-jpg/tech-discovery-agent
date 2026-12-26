@@ -845,3 +845,21 @@ body:has(dialog[open]) {
     }
   }
 }
+
+@media (max-width: 460px) {
+  body[data-private] .dashboard {
+    .brand span {
+      display: none;
+    }
+    .tools {
+      gap: 1px;
+    }
+    .refresh {
+      font-size: 0;
+      gap: 0;
+      width: 34px;
+      justify-content: center;
+      padding: 8px;
+    }
+  }
+}

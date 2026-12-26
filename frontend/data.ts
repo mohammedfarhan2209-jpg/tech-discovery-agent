@@ -31,6 +31,15 @@ export type Report = {
   };
 };
 export type Health = {
+  scheduled?: boolean;
+  next_scan?: string | null;
+  worker?: {
+    phase: string;
+    updated: string;
+    assessment_due: string | null;
+    assessed: number | null;
+    deferred: number | null;
+  } | null;
   last_success: string | null;
   latest: { status: string; started: string; finished: string | null } | null;
   counts: {
@@ -121,6 +130,8 @@ export function sourceUrl(url: string) {
 }
 export async function getJSON(path: string, signal: AbortSignal) {
   const response = await fetch(path, { signal, cache: "no-store" });
+  if (response.status === 401 && document.body.dataset.private)
+    window.location.replace("/");
   if (!response.ok) throw Error("Request failed");
   const data = await response.json();
   if (!data || data.error) throw Error("Unavailable");

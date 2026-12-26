@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   X,
   FileText,
+  LogOut,
 } from "lucide-react";
 import { Cover, Waves } from "./Art";
 import { Badge, Detail, Save } from "./Detail";
@@ -45,6 +46,21 @@ function route() {
   const key = location.hash.slice(1);
   return ["lab", "activity", "saved"].includes(key) ? key : "discover";
 }
+
+const phases: Record<string, string> = {
+  scanning: "Scanning sources",
+  cooldown: "Waiting for source cooldowns",
+  waiting: "Waiting for the next scan",
+  assessing: "Assessing evidence",
+  complete: "Assessment batch complete",
+  partial: "Some assessments deferred",
+  busy: "Another job is running",
+  interrupted: "Previous job interrupted",
+  error: "Worker error. Retrying in five minutes.",
+  scan_failed: "Scan failed. Check the source results.",
+  low_disk: "Paused because storage is low. Free space to resume.",
+  model_unavailable: "Waiting for the local model",
+};
 
 function ActivityPage({ health: h }: { health: Health }) {
   return (
@@ -90,10 +106,30 @@ function ActivityPage({ health: h }: { health: Health }) {
         {h.counts.pending} awaiting assessment · {h.counts.review} under review
         · {h.counts.rejected} rejected
       </p>
-      <p>
-        Scans and assessments run manually. Refresh reads the latest stored
-        results.
-      </p>
+      <h2>Agent schedule</h2>
+      {h.scheduled && h.worker ? (
+        <>
+          <p>{phases[h.worker.phase] ?? "Worker starting"}</p>
+          {h.next_scan && <p>Next scan · {formatDate(h.next_scan, true)}</p>}
+          {h.worker.phase === "cooldown" && h.worker.assessment_due && (
+            <p>
+              Assessment eligible · {formatDate(h.worker.assessment_due, true)}
+            </p>
+          )}
+          {h.worker.assessed != null && (
+            <p>
+              Last batch · {h.worker.assessed} assessed ·{" "}
+              {h.worker.deferred ?? 0} deferred
+            </p>
+          )}
+          {h.worker.updated && (
+            <p>Last worker update · {formatDate(h.worker.updated, true)}</p>
+          )}
+        </>
+      ) : (
+        <p>Scans and assessments run manually.</p>
+      )}
+      <p>Refresh reads the latest stored results.</p>
     </section>
   );
 }
@@ -258,6 +294,13 @@ function Dashboard() {
               <FlaskConical size={19} />
             </a>
             {reload}
+            {document.body.dataset.private && (
+              <form action="/auth/logout" method="post">
+                <button className="icon" aria-label="Sign out" title="Sign out">
+                  <LogOut size={18} />
+                </button>
+              </form>
+            )}
           </div>
         </div>
       </header>
@@ -286,7 +329,12 @@ function Dashboard() {
                       ? formatDate(scan.finished ?? scan.started, true)
                       : "Not yet run")
                   : "Reading local data"}{" "}
-              <span> / </span> Manual mode
+              <span> / </span>{" "}
+              {health?.scheduled
+                ? "Scheduled"
+                : health
+                  ? "Manual mode"
+                  : "Checking schedule"}
             </div>
           </div>
           <div className="stats">
