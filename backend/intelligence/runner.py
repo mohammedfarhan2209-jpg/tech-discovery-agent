@@ -3,6 +3,7 @@
 import argparse
 import json
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from xml.etree.ElementTree import ParseError
 
 import httpx
@@ -14,6 +15,7 @@ from ..discovery.network import MAX_ATTEMPTS, Deferred, Fetch
 from ..main import settings
 from .agent import assess, stop
 from .audit import citation_hash, digest, recalculate
+from .memory import recall
 from .model import Local
 from .policy import Evaluation, Finding, classification, preflight, score_explanation
 from .queue import REPORT_VERSION, pending
@@ -193,7 +195,7 @@ class Tools:
             raise
 
 
-def analyze(row, tools, model, now, threshold, previous=None):
+def analyze(row, tools, model, now, threshold, previous=None, *, memory=None):
     doc = primary(row, tools)
     if not doc:
         return stop("no supported primary source")
@@ -222,17 +224,30 @@ def analyze(row, tools, model, now, threshold, previous=None):
                 }
             )
     history = previous or {}
+    primary_hash = digest(doc.model_dump(mode="json"))
+    recalled = None
 
     def infer(schema, docs, cutoff):
-        if (
-            schema is Finding
-            and history.get("finding_version", history.get("version"))
-            == FINDING_VERSION
-            and history.get("provider") == model.provider
-            and history.get("finding")
-            and history.get("primary_hash") == digest(doc.model_dump(mode="json"))
-        ):
-            return Finding.model_validate(history["finding"])
+        nonlocal recalled
+        if schema is Finding:
+            if memory is not None:
+                match = memory(primary_hash, model.provider, FINDING_VERSION, cutoff)
+                if match:
+                    try:
+                        cached = Finding.model_validate(match[1])
+                    except ValueError:
+                        pass
+                    else:
+                        recalled = match[0]
+                        return cached
+            elif (
+                history.get("finding_version", history.get("version"))
+                == FINDING_VERSION
+                and history.get("provider") == model.provider
+                and history.get("finding")
+                and history.get("primary_hash") == primary_hash
+            ):
+                return Finding.model_validate(history["finding"])
         return model(schema, docs, cutoff)
 
     audit = {}
@@ -241,7 +256,9 @@ def analyze(row, tools, model, now, threshold, previous=None):
         result["replication_search"] = audit
     if comparison:
         result["release_comparison"] = comparison
-    result["primary_hash"] = digest(doc.model_dump(mode="json"))
+    result["primary_hash"] = primary_hash
+    if recalled is not None:
+        result["recalled_from"] = recalled
     return result
 
 
@@ -279,7 +296,14 @@ def batch(provider, limit=1, source=None, signals_only=False):
             model = Local(provider)
             now = datetime.now(UTC)
             try:
-                result = analyze(row, tools, model, now, settings.threshold, previous)
+                result = analyze(
+                    row,
+                    tools,
+                    model,
+                    now,
+                    settings.threshold,
+                    memory=partial(recall, db, cid) if previous is not None else None,
+                )
                 data = checked_report(result, settings.threshold, now)
             except (
                 httpx.HTTPError,
@@ -322,7 +346,12 @@ def batch(provider, limit=1, source=None, signals_only=False):
                             {
                                 k: v
                                 for k, v in data.items()
-                                if k not in {"score_cutoff", "citation_hash"}
+                                if k
+                                not in {
+                                    "score_cutoff",
+                                    "citation_hash",
+                                    "recalled_from",
+                                }
                             },
                             now.date(),
                         ]

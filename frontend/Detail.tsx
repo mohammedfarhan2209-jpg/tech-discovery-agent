@@ -1,3 +1,4 @@
+import { History } from "./History";
 import { useEffect, useRef } from "react";
 import { ArrowUpRight, Bookmark, BadgeCheck, Radio, X } from "lucide-react";
 import { formatDate, sourceUrl, type Report } from "./data";
@@ -163,6 +164,7 @@ export function Detail({
                 ),
             )}
           </section>
+          <History report={r} />
           <section>
             <h3>Sources</h3>
             {r.analysis.support && (

@@ -8,6 +8,8 @@ Phase 3 adds a manually run local AI agent for evidence gathering, comparison an
 
 Phase 4 adds the [local discovery dashboard](docs/dashboard.md). Browse signals, check sources and scores, filter by date or impact, and save items in this browser. The flask icon opens the original evidence lab.
 
+Phase 5 adds [agent memory and recovery](docs/memory.md). The agent can reuse a matching extraction across retries and track separate revisions. Expand **Assessment history** in a report to review earlier decisions and related milestones. Local backups include a restore and restart check.
+
 ## Local setup
 
 Tested with Python 3.12, uv, Node 24 and npm 11. From the project root run the following commands.

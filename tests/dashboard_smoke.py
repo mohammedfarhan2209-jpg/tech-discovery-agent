@@ -5,6 +5,7 @@ from playwright.sync_api import expect, sync_playwright
 STAMP = "2025-04-17T12:00:00Z"
 SIGNAL = {
     "id": 1,
+    "assessment_id": 11,
     "title": "Demo technology",
     "category": "AI",
     "verified": False,
@@ -68,6 +69,26 @@ def check(browser, width):
     def data(route):
         assert route.request.method == "GET"
         path = route.request.url.split("?")[0].split("/")[-1]
+        if path == "1":
+            if failure:
+                return route.fulfill(status=503, json={})
+            return route.fulfill(
+                json={
+                    "total": 2,
+                    "assessments": [
+                        {
+                            "id": 11,
+                            "date": STAMP,
+                            "status": "emerging",
+                            "current": True,
+                            "stage": "prototype",
+                            "recalled": True,
+                        },
+                        {"id": 10, "date": STAMP, "status": "review", "current": False},
+                    ],
+                    "related": [{"label": "arXiv 2504.00001v2", "date": STAMP}],
+                }
+            )
         if failure and path == "verified":
             return route.fulfill(status=503, json={"detail": "Unavailable"})
         route.fulfill(
@@ -88,6 +109,18 @@ def check(browser, width):
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("Awaiting verification")
     expect(dialog.locator("a")).to_have_attribute("rel", "noreferrer")
+    history = dialog.get_by_text("Assessment history")
+    failure = True
+    history.click()
+    expect(dialog.get_by_role("alert")).to_contain_text("History unavailable")
+    history.click()
+    expect(dialog.get_by_role("alert")).to_have_count(0)
+    failure = False
+    history.click()
+    expect(dialog).to_contain_text("Latest · emerging")
+    expect(dialog).to_contain_text("Previous · review")
+    expect(dialog).to_contain_text("arXiv 2504.00001v2")
+    expect(dialog.get_by_role("alert")).to_have_count(0)
     assert dialog.evaluate("(d)=>d.scrollWidth<=d.clientWidth")
     page.keyboard.press("Escape")
     page.get_by_label("Remove bookmark Demo technology").click()
@@ -103,7 +136,7 @@ def check(browser, width):
     page.get_by_label("Impact ≥ 75").check()
     expect(cards).to_have_count(1)
     page.get_by_label("Open Example release").click()
-    dialog.locator("summary").click()
+    dialog.get_by_text("Ratings and supporting evidence").click()
     expect(dialog).to_contain_text("Example rationale")
     page.get_by_label("Close details").click()
     page.get_by_text("Reset filters").click()

@@ -70,6 +70,15 @@ def paper_id(url):
     return match["identifier"]
 
 
+def project_release(url):
+    match = re.fullmatch(
+        r"https://github\.com/([A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100})"
+        r"/releases/tag/([A-Za-z0-9_.+-]+)/?",
+        url,
+    )
+    return match.groups() if match else None
+
+
 @dataclass(frozen=True)
 class Lead:
     key: str
@@ -86,7 +95,11 @@ class Lead:
             if canonical_key != keys[0]:
                 keys.append(canonical_key)
         title = " ".join(unicodedata.normalize("NFKC", self.title).casefold().split())
-        if len(title) >= 32 and len(title.split()) >= 5:
+        # Stable identifiers outrank a shared headline, even across revisions.
+        strong_id = identifier or self.url.startswith(
+            ("https://doi.org/", "https://github.com/")
+        )
+        if not strong_id and len(title) >= 32 and len(title.split()) >= 5:
             keys.append("title:" + title)
         return [sha256(k.encode()).hexdigest() for k in keys]
 

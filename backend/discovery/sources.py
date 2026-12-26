@@ -48,11 +48,16 @@ def arxiv(get, state):
             raise ValueError("unsafe XML")
         channel = ElementTree.fromstring(xml).find("channel")
         for item in channel.findall("item"):
-            if item.findtext("{*}announce_type") not in ("new", "cross", None):
+            kind = item.findtext("{*}announce_type")
+            if kind not in ("new", "cross", "replace", "replace-cross", None):
                 continue
             url = item.findtext("link")
             if not re.fullmatch(
                 r"https://arxiv.org/abs/\d{4}\.\d{4,5}(v\d+)?", url or ""
+            ):
+                continue
+            if kind in ("replace", "replace-cross") and not re.search(
+                r"v[1-9][0-9]*$", url
             ):
                 continue
             yield lead(

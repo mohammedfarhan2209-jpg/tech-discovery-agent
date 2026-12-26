@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import db
 from .discovery.status import report
 from .graph import Scenario, simulate
+from .intelligence.memory import timeline
 from .intelligence.queue import reports
 
 
@@ -71,6 +72,7 @@ def simulation(case: Scenario):
     return simulate(case)
 
 
+app.get("/api/history/{candidate_id}")(timeline)
 app.get("/api/discovery/status")(report)
 app.get("/api/intelligence/{kind}")(reports)
 

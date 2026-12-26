@@ -6,6 +6,7 @@ export type Evidence = {
   kind: string;
 };
 export type Report = {
+  assessment_id?: number;
   id: number;
   title: string;
   category: string;

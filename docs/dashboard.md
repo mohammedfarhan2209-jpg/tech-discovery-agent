@@ -5,6 +5,7 @@ The dashboard runs on the existing local FastAPI service. Build the frontend and
 ## Using the dashboard
 
 - **Discover** shows the latest available emerging and verified reports. The overview counts include the entire assessment queue. Emerging signals have no score. Open a card to see the agent's analysis, a quotation, authors, evidence dates and links, plus either remaining verification needs or the score breakdown.
+- **Assessment history** in a report shows prior decisions, stages and related releases. [Agent memory](memory.md) explains recall and the limits of version matching.
 - **Filters** combine text search, category, local discovery date, and an optional minimum impact of 75. The impact filter applies to verified reports only. The initial order is newest discovery first. The date picker uses the browser's timezone. Source publication, first discovery and assessment dates can differ.
 - **Saved** uses the browser's local storage for candidate IDs. Saved items are specific to this browser and origin. Clearing site data removes bookmarks. The list displays only currently visible reports and follows the latest assessment. It does not preserve withdrawn findings. A warning appears if browser storage cannot save changes.
 - **Activity** shows source results for the most recent scan, the most recent successful scan and the assessment queue. Scans run manually. Refresh reads stored data. It never starts a scan, calls a model or publishes a report.
