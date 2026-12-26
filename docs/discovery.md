@@ -16,7 +16,7 @@ Run one scan from the project root with `.venv/bin/python -m backend.discovery.e
 
 ## Sampling and dates
 
-- arXiv reads cs.AI and one rotating topic per scan. RSS timestamps describe announcements. Matching IDs collapse cross-listings. Replacement announcements are accepted only with a pinned revision.
+- arXiv reads cs.AI and one rotating topic per scan. RSS timestamps describe announcements. Matching IDs collapse cross-listings. Replacement announcements are accepted only with a pinned revision. If neither feed yields items, a fixed arXiv API query requests up to ten recent cs.AI submissions. It shares the arXiv request limit and accepts only versioned arXiv links updated within seven days. A completed fallback check sets a 24-hour checkpoint. Only metadata enters the discovery queue.
 - Anonymous GitHub search samples up to 15 machine learning repositories with over 100 stars, filtered to the last 90 days of creation and excluding the project owner's namespace. The first development scan used an unrestricted creation window. Release sampling reads up to 10 Ollama releases, excluding drafts and previews. Repository creation and release dates have distinct meanings.
 - Hacker News samples eight newest IDs and skips IDs seen on the previous scan. Story time is a lead timestamp. No linked pages are fetched.
 - Crossref rotates six title searches and samples up to 50 publication records with complete dates. The separate publication_matches tool compares DOI, normalized title and publication date against the registry on demand. It is not an independent verification of the paper or its claims.

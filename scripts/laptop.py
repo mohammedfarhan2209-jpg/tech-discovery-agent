@@ -252,7 +252,7 @@ def wait_ready(process, url, key, expected):
     raise SystemExit("Local service did not become ready.")
 
 
-def start(live):
+def start(live, *, backlog=False):
     local_engine()
     if not PYTHON.is_file() or not (ROOT / "frontend/dist/index.html").is_file():
         raise SystemExit("The project environment or dashboard build is missing.")
@@ -265,7 +265,10 @@ def start(live):
     if (
         live
         and input(
-            "Contact public discovery sources when due and assess up to five leads "
+            "Scan public sources every six hours and process up to 16 batches of five "
+            "with at least 20 minutes between batches while running? Type SCAN: "
+            if backlog
+            else "Contact public discovery sources when due and assess up to five leads "
             "every six hours while this window is open? Type SCAN: "
         )
         != "SCAN"
@@ -331,7 +334,8 @@ def start(live):
             processes.append(
                 stack.enter_context(
                     child(
-                        [PYTHON, "-m", "backend.worker", "--run"],
+                        [PYTHON, "-m", "backend.worker", "--run"]
+                        + (["--backlog"] if backlog else []),
                         TDA_SCHEDULE_ENABLED="1",
                         TDA_INTERVAL_HOURS="6",
                     )
@@ -346,7 +350,14 @@ def start(live):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["check", "setup", "start", "live"])
+    parser.add_argument(
+        "--backlog",
+        action="store_true",
+        help="Opt in to extra assessment batches during live operation",
+    )
     args = parser.parse_args()
+    if args.backlog and args.action != "live":
+        parser.error("--backlog requires live")
     os.chdir(ROOT)
     os.umask(0o077)
     if args.action == "check":
@@ -356,7 +367,7 @@ def main():
     else:
         signal.signal(signal.SIGTERM, signal.default_int_handler)
         signal.signal(signal.SIGHUP, signal.default_int_handler)
-        start(args.action == "live")
+        start(args.action == "live", backlog=args.backlog)
 
 
 if __name__ == "__main__":

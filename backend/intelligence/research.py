@@ -6,7 +6,7 @@ from xml.etree import ElementTree as ET
 
 from ..discovery.model import paper_id
 from ..discovery.network import Deferred
-from .policy import Document, norm
+from .policy import Document, author_keys, norm, suspect
 from .replication import document_matches, introduced_name, labels
 from .software import software
 
@@ -44,7 +44,47 @@ def documents(records, identifier=None):
         )
 
 
-def primary(row, get):
+def crossref_paper(work, key, title, get, cutoff):
+    """Find the publisher's work in arXiv without following publisher URLs."""
+    words = re.findall(r"[^\W_]+", title, re.UNICODE)
+    if len(words) < 3 or suspect(title):
+        return None
+    # A short literal title phrase locates candidates. It never proves identity.
+    phrase = quote('"' + " ".join(words[:7]) + '"', safe="")
+    records = entries(
+        get("papers", "/api/query?search_query=ti:" + phrase + "&max_results=5")
+    )
+    if len(records) > 5:
+        raise ValueError("oversized title search")
+    authors = author_keys(
+        [
+            f"{a['given']} {a['family']}"
+            for a in work.get("author", [])
+            if isinstance(a, dict) and a.get("given") and a.get("family")
+        ]
+    )
+    matches = []
+    for record in records:
+        doi = record.findtext("{http://arxiv.org/schemas/atom}doi", "").strip().lower()
+        if doi != key or not re.fullmatch(
+            r"https?://arxiv\.org/abs/[0-9]{4}\.[0-9]{4,5}v[1-9][0-9]*",
+            record.findtext("{*}id", ""),
+        ):
+            continue
+        for doc in documents([record]):
+            if (
+                norm(doc.title) != norm(title)
+                or not doc.body
+                or not doc.authors
+                or (cutoff is not None and doc.date > cutoff)
+                or (authors and not authors.intersection(author_keys(doc.authors)))
+            ):
+                continue
+            matches.append(doc.model_copy(update={"kind": "primary"}))
+    return matches[0] if len(matches) == 1 else None
+
+
+def primary(row, get, *, cutoff=None):
     source, key, title, url, event = row
     if source in ("arxiv", "hn"):
         identifier = paper_id(url)
@@ -65,11 +105,16 @@ def primary(row, get):
     if source == "crossref" and re.fullmatch(r"10\.\d{4,9}/[^\s?#]+", key):
         work = json.loads(get("crossref", "/works/" + quote(key, safe="")))["message"]
         if (
-            work["DOI"].lower() == key
+            url == "https://doi.org/" + key
+            and work["DOI"].lower() == key
             and norm(work["title"][0]) == norm(title)
             and work["published"]["date-parts"][0]
             == [event.year, event.month, event.day]
         ):
+            if cutoff is None or event <= cutoff:
+                match = crossref_paper(work, key, title, get, cutoff)
+                if match:
+                    return match
             return Document(
                 url=url, title=title, authors=[], body="", date=event, kind="metadata"
             )

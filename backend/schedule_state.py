@@ -55,6 +55,9 @@ def status(path=STATE):
                             "phase",
                             "updated",
                             "assessment_due",
+                            "backlog",
+                            "backlog_due",
+                            "batches",
                             "assessed",
                             "deferred",
                         )

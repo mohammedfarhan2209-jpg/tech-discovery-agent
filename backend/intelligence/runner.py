@@ -18,7 +18,14 @@ from .agent import assess, stop
 from .audit import citation_hash, digest, recalculate
 from .memory import recall
 from .model import Local
-from .policy import Evaluation, Finding, classification, preflight, score_explanation
+from .policy import (
+    Evaluation,
+    Finding,
+    classification,
+    preflight,
+    score_explanation,
+    selectable_passages,
+)
 from .queue import REPORT_VERSION, pending
 from .research import followup, primary
 from .software import compare_release, maintenance
@@ -48,6 +55,21 @@ def report(result, threshold=75):
             result["evaluation"], result["scores"], threshold
         )
     data["classification"] = classification(result)
+    # Keep a source sentence for ordinary review without promoting a model claim.
+    if (
+        data["classification"] == "review"
+        and data.get("reason") == "no independent replication"
+        and len(result.get("docs", [])) == 1
+        and result.get("finding")
+    ):
+        primary_doc = result["docs"][0]
+        quote = result["finding"].support
+        if (
+            primary_doc.kind == "primary"
+            and len(quote) >= 16
+            and any(quote == text for _, text in selectable_passages(primary_doc.body))
+        ):
+            data["preliminary"] = {"quote": quote, "url": primary_doc.url}
     data["confidence"] = "high" if result.get("scores") else "insufficient"
     return data
 
@@ -133,11 +155,16 @@ class Tools:
         # Reserve a primary request and both possible searches before inference.
         # Retries still consume the existing budget.
         papers = self.fetchers.get("papers")
-        if source == "arxiv" and papers is not None and "arxiv" not in self.started:
+        needs_paper = (
+            source == "arxiv"
+            or (source == "crossref" and url is not None)
+            or (source == "hn" and url and paper_id(url))
+        )
+        if needs_paper and papers is not None and "arxiv" not in self.started:
             return False
         cached = self.paper_feed is not None and url and paper_id(url) in self.paper_ids
         return (
-            source != "arxiv"
+            not needs_paper
             or papers is None
             or MAX_ATTEMPTS["papers"] - papers.count >= (2 if cached else 3)
         )
@@ -197,7 +224,15 @@ class Tools:
 
 
 def analyze(row, tools, model, now, threshold, previous=None, *, memory=None):
-    doc = primary(row, tools)
+    doc = primary(row, tools, cutoff=now)
+    if (
+        row[0] == "crossref"
+        and previous
+        and previous.get("primary_lookup") == "arxiv_doi_match"
+        and (not doc or doc.kind != "primary")
+    ):
+        # A missing or mismatched lookup must not erase an earlier analysis.
+        raise Deferred
     if not doc:
         return stop("no supported primary source")
     comparison = None
@@ -255,6 +290,11 @@ def analyze(row, tools, model, now, threshold, previous=None, *, memory=None):
     result = assess(
         doc, lambda p: followup(p, tools, audit, cutoff=now), infer, now, threshold
     )
+    if row[0] == "crossref":
+        if doc.kind == "primary":
+            result["primary_lookup"] = "arxiv_doi_match"
+        elif result.get("reason") == "metadata only":
+            result["primary_lookup"] = "crossref_metadata"
     if audit:
         result["replication_search"] = audit
     if comparison:
@@ -265,7 +305,15 @@ def analyze(row, tools, model, now, threshold, previous=None, *, memory=None):
     return result
 
 
-def batch(provider, limit=1, source=None, signals_only=False, *, connection=None):
+def batch(
+    provider,
+    limit=1,
+    source=None,
+    signals_only=False,
+    *,
+    connection=None,
+    fresh_only=False,
+):
     if not 1 <= limit <= 5:
         raise ValueError
     with (
@@ -281,7 +329,7 @@ def batch(provider, limit=1, source=None, signals_only=False, *, connection=None
         db.autocommit = True
         if not db.execute("SELECT pg_try_advisory_lock(8391201)").fetchone()[0]:
             raise RuntimeError("scan in progress")
-        rows = pending(db, limit, source, signals_only)
+        rows = pending(db, limit, source, signals_only, fresh_only)
         tools = Tools(db, client, rows)
         assessed = 0
         for cid, *row, previous in rows:
@@ -306,6 +354,7 @@ def batch(provider, limit=1, source=None, signals_only=False, *, connection=None
                     model,
                     now,
                     settings.threshold,
+                    previous=previous,
                     memory=partial(recall, db, cid) if previous is not None else None,
                 )
                 data = checked_report(result, settings.threshold, now)

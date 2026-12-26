@@ -10,7 +10,17 @@ from ..db import connect
 from .audit import publishable
 from .policy import self_comparison
 
-REPORT_VERSION = 9
+REPORT_VERSION = 10
+
+# Label only the latest decision. A model call may still fail the evidence checks.
+METHOD = """CASE
+ WHEN l.id IS NULL THEN NULL
+ WHEN jsonb_typeof(l.report->'model_calls')='number' AND l.report->'model_calls' > '0'::jsonb THEN 'model'
+ WHEN l.report->>'recalled_from' IS NOT NULL OR
+      (l.report->'model_calls'='0'::jsonb AND l.report->'trace' ? 'research'
+       AND jsonb_typeof(l.report->'finding')='object') THEN 'memory'
+ WHEN l.report->'model_calls' = '0'::jsonb THEN 'screening'
+ ELSE 'unknown' END"""
 
 LATEST = """WITH latest AS (
  SELECT DISTINCT ON (candidate_id) candidate_id,decision,report,evaluated_at,id
@@ -18,23 +28,35 @@ LATEST = """WITH latest AS (
 ) """
 
 
-def pending(db, limit, source=None, signals_only=False):
+def pending(db, limit, source=None, signals_only=False, fresh_only=False):
     # Interleave overdue signals with new work. Give a due signal first place.
     return db.execute(
         LATEST
         + """
     ,work AS (
       SELECT c.id,o.source,o.external_id,o.title,o.url,o.event_time,l.report,l.evaluated_at,
+        CASE
+          WHEN o.title ~* '(^|[^a-z])(etfs?|exchange.traded funds?|stock market|congress|veto|legislation|election)([^a-z]|$)' THEN 3
+          WHEN o.source='arxiv' OR (o.source='github' AND o.external_id LIKE 'release-%%')
+             OR (o.source='hn' AND o.url ~ '^https://arxiv[.]org/(abs|pdf|html)/') THEN 0
+          WHEN o.source='crossref' THEN 1
+          ELSE 2 END AS priority,
         coalesce(l.report->>'classification'='emerging',false) AS signal
       FROM candidates c LEFT JOIN latest l ON c.id=l.candidate_id
       JOIN LATERAL (
          SELECT * FROM observations WHERE candidate_id=c.id AND (%s::text IS NULL OR source=%s)
          AND NOT EXISTS (SELECT 1 FROM source_state st WHERE st.name=observations.source AND st.resume_at>now())
-         ORDER BY CASE source WHEN 'arxiv' THEN 0 WHEN 'github' THEN 1 ELSE 2 END,
+         ORDER BY CASE
+                  WHEN source='arxiv' THEN 0
+                  WHEN source='github' AND external_id LIKE 'release-%%' THEN 1
+                  WHEN source='hn' AND url ~ '^https://arxiv[.]org/(abs|pdf|html)/' THEN 2
+                  WHEN source='crossref' THEN 3 ELSE 4 END,
                   event_time DESC,external_id LIMIT 1
       ) o ON true
-      WHERE l.id IS NULL OR (l.decision='review' AND
-        ((l.report->>'classification'='emerging' AND l.report->>'version' IS DISTINCT FROM %s)
+      WHERE l.id IS NULL OR (NOT %s AND l.decision='review' AND
+        (((l.report->>'classification'='emerging' OR
+           (o.source='crossref' AND l.report->>'reason'='metadata only'
+             AND l.report->>'primary_lookup' IS NULL)) AND l.report->>'version' IS DISTINCT FROM %s)
          OR l.evaluated_at<=now()-interval '24 hours' OR EXISTS (
             SELECT 1 FROM observations obs JOIN scan_runs r ON r.id=obs.run_id
             WHERE obs.candidate_id=c.id AND r.finished>l.evaluated_at)))
@@ -45,14 +67,17 @@ def pending(db, limit, source=None, signals_only=False):
         GROUP BY obs.source
     ), ranked AS (
         SELECT work.*,last_assessed,
-           row_number() OVER (PARTITION BY signal,source ORDER BY evaluated_at NULLS FIRST,
+           row_number() OVER (PARTITION BY signal,source ORDER BY
+             (source='crossref' AND coalesce(report->>'reason'='metadata only',false)
+               AND report->>'primary_lookup' IS NULL) DESC,
+             evaluated_at NULLS FIRST,priority,
              CASE WHEN external_id LIKE 'release-%%' THEN 0 ELSE 1 END,id) AS position
         FROM work LEFT JOIN activity USING (source)
     )
     SELECT id,source,external_id,title,url,event_time,report FROM ranked WHERE (NOT %s OR signal)
-    ORDER BY row_number() OVER (PARTITION BY signal ORDER BY position,last_assessed NULLS FIRST, evaluated_at NULLS FIRST,id),
+    ORDER BY row_number() OVER (PARTITION BY signal ORDER BY position,priority,last_assessed NULLS FIRST, evaluated_at NULLS FIRST,id),
              signal DESC LIMIT %s""",
-        (source, source, str(REPORT_VERSION), signals_only, limit),
+        (source, source, fresh_only, str(REPORT_VERSION), signals_only, limit),
     ).fetchall()
 
 

@@ -171,3 +171,13 @@ def test_worker_only_after_preflight_and_web(installed, monkeypatch):
     command, env = installed[2]
     assert command[-2:] == ["backend.worker", "--run"]
     assert env == {"TDA_SCHEDULE_ENABLED": "1", "TDA_INTERVAL_HOURS": "6"}
+
+
+def test_backlog_requires_explicit_activation(installed, monkeypatch):
+    with pytest.raises(SystemExit, match="Cancelled"):
+        laptop.start(True, backlog=True)
+    assert not installed
+    monkeypatch.setattr("builtins.input", lambda _: "SCAN")
+    with pytest.raises(SystemExit, match="service stopped"):
+        laptop.start(True, backlog=True)
+    assert installed[-1][0][-2:] == ["--run", "--backlog"]

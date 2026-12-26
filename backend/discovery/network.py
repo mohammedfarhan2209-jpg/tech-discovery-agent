@@ -4,7 +4,7 @@ from hashlib import sha256
 
 import httpx
 
-from .sources import ROOTS
+from .sources import RECENT_AI, ROOTS
 
 
 class Deferred(Exception):
@@ -27,6 +27,7 @@ class Fetch:
     def __call__(self, path, cache=True):
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError
+        root = "papers" if self.name == "arxiv" and path == RECENT_AI else self.name
         key = sha256(path.encode()).hexdigest()
         headers = {}
         if cache and key in self.validators:
@@ -48,7 +49,7 @@ class Fetch:
             try:
                 with self.client.stream(
                     "GET",
-                    ROOTS[self.name] + path,
+                    ROOTS[root] + path,
                     headers=headers,
                     follow_redirects=False,
                 ) as r:

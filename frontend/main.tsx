@@ -56,6 +56,7 @@ function route() {
 const phases: Record<string, string> = {
   scanning: "Scanning sources",
   cooldown: "Waiting for source cooldowns",
+  backlog_wait: "Waiting for the next assessment batch",
   waiting: "Waiting for the next scan",
   assessing: "Assessing evidence",
   complete: "Assessment batch complete",
@@ -115,6 +116,16 @@ function ActivityPage({ health: h }: { health: Health }) {
         · <a href="#technologies/review">{h.counts.review} under review</a> ·{" "}
         <a href="#technologies/rejected">{h.counts.rejected} rejected</a>
       </p>
+      {h.methods && (
+        <div className="processing-summary">
+          <h3>Latest decision per candidate</h3>
+          <p>
+            {h.methods.screening} screened without AI · {h.methods.model} used
+            the local model · {h.methods.memory} reused prior analysis
+            {h.methods.unknown > 0 && " · " + h.methods.unknown + " unknown"}
+          </p>
+        </div>
+      )}
       <h2>Agent schedule</h2>
       {h.scheduled && h.worker ? (
         <>
@@ -125,9 +136,18 @@ function ActivityPage({ health: h }: { health: Health }) {
               Assessment eligible · {formatDate(h.worker.assessment_due, true)}
             </p>
           )}
+          {h.worker.backlog && (
+            <p>
+              Backlog mode · {h.worker.batches ?? 0} of 16 batches started this
+              cycle
+            </p>
+          )}
+          {h.worker.backlog && h.worker.backlog_due && (
+            <p>Next queue check · {formatDate(h.worker.backlog_due, true)}</p>
+          )}
           {h.worker.assessed != null && (
             <p>
-              Last batch · {h.worker.assessed} assessed ·{" "}
+              Last batch · {h.worker.assessed} processed ·{" "}
               {h.worker.deferred ?? 0} deferred
             </p>
           )}
@@ -242,7 +262,7 @@ function Dashboard() {
   const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : 0;
   const stats = [
     ["Candidates", total],
-    ["Assessed", total - (counts?.pending ?? 0)],
+    ["Processed", total - (counts?.pending ?? 0)],
     ["Emerging", counts?.emerging],
     ["Verified", counts?.verified],
   ];

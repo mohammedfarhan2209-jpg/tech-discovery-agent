@@ -24,6 +24,7 @@ ROOTS = {
     "hn": "https://hacker-news.firebaseio.com",
     "crossref": "https://api.crossref.org",
 }
+RECENT_AI = "/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=10"
 INVALID = (
     ValueError,
     TypeError,
@@ -35,7 +36,36 @@ INVALID = (
 )
 
 
+def recent_papers(data, now):
+    """Collect metadata only from up to ten recent, versioned submissions."""
+    xml = data.decode("utf-8")
+    if "<!" in xml or "\0" in xml:
+        raise ValueError("unsafe XML")
+    feed = ElementTree.fromstring(xml)
+    records = feed.findall("{*}entry")
+    if feed.tag.split("}")[-1] != "feed" or len(records) > 10:
+        raise ValueError("invalid recent papers feed")
+    for entry in records:
+        if entry.findtext("{*}title", "").strip().lower() == "error":
+            raise ValueError("paper API error")
+        match = re.fullmatch(
+            r"https?://arxiv\.org/abs/(\d{4}\.\d{4,5}v[1-9]\d*)",
+            entry.findtext("{*}id", ""),
+        )
+        if not match:
+            continue
+        try:
+            date = datetime.fromisoformat(entry.findtext("{*}updated", ""))
+            if not now - timedelta(days=7) <= date <= now:
+                continue
+            url = "https://arxiv.org/abs/" + match[1]
+            yield lead(url, entry.findtext("{*}title"), url, date, "AI")
+        except INVALID:
+            continue
+
+
 def arxiv(get, state):
+    found = False
     feeds = list(FEEDS)
     idx = state.get("rotation", 0)
     for i in (0, 1 + idx % (len(feeds) - 1)):
@@ -60,6 +90,7 @@ def arxiv(get, state):
                 r"v[1-9][0-9]*$", url
             ):
                 continue
+            found = True
             yield lead(
                 url,
                 item.findtext("title"),
@@ -67,6 +98,13 @@ def arxiv(get, state):
                 parsedate_to_datetime(item.findtext("pubDate")),
                 FEEDS[topic],
             )
+    now = datetime.now(UTC)
+    # Empty or unchanged RSS is common on weekends. Share arXiv's budget.
+    if not found and now.timestamp() >= state.get("recent_after", 0):
+        data = get(RECENT_AI)
+        if data is not None:
+            yield from recent_papers(data, now)
+        state["recent_after"] = int(now.timestamp()) + 86400
     state["rotation"] = idx + 1
 
 

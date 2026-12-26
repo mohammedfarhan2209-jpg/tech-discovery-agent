@@ -30,7 +30,11 @@ Proposed commit — `feat: add responsive discovery feed, evidence details, book
 
 ## Browse the full queue
 
-Open **Technologies** or click a count in the header. The catalog includes unassessed leads, ordinary reviews, rejections, emerging signals and verified reports. **Assessed** includes all four completed decision categories. Click an entry to see source links, event dates, decision reason, model call count when recorded and assessment history. A zero call count can mean an early metadata check or reuse of a previous finding. The Activity page links directly to the pending, review and rejection lists. A candidate can appear in several source filters without counting twice in the overall total.
+Open **Technologies** or click a count in the header. The catalog includes unassessed leads, ordinary reviews, rejections, emerging signals and verified reports. **Processed** includes all four completed decision categories. Click an entry to see source links, event dates, decision reason, model call count when recorded and assessment history. A zero call count can mean an early metadata check or reuse of a previous finding. The Activity page links directly to the pending, review and rejection lists. A candidate can appear in several source filters without counting twice in the overall total.
+
+Use **All methods** to filter the latest decisions. **Screening only** means the agent made a decision without model inference. **Local AI called** counts at least one model call, even if the evidence was insufficient. **Reused analysis** means a saved finding was used without a fresh call. Some older records have an unknown method. **Activity** shows totals for each method.
+
+An ordinary review can display a linked **Preliminary evidence** quote when the agent found a primary source but no independent replication. This is an unverified source excerpt. It carries no score and does not qualify for the discovery feed.
 
 Search covers titles, categories, source names and stored reasons. The browser requests summaries in pages of 100 from `GET /api/candidates` when Technologies or Ideas opens. It shows the newest candidate IDs first in groups of 20. Each entry uses the latest assessment. An invalid publication audit goes to review. The API omits raw model output, prompts, source bodies and unpublished scores. Hacker News links open the discussion. Updates during loading can change counts across separate requests. Use Refresh after a batch finishes.
 

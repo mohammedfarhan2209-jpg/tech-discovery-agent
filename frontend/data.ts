@@ -31,12 +31,16 @@ export type Report = {
   };
 };
 export type Health = {
+  methods?: Record<"screening" | "model" | "memory" | "unknown", number>;
   scheduled?: boolean;
   next_scan?: string | null;
   worker?: {
     phase: string;
     updated: string;
     assessment_due: string | null;
+    backlog?: boolean;
+    backlog_due?: string | null;
+    batches?: number;
     assessed: number | null;
     deferred: number | null;
   } | null;

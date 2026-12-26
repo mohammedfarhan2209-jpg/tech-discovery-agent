@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 
 from ..db import connect
 from .audit import publishable
+from .queue import METHOD
 
 
 def summarize(row):
@@ -34,10 +35,14 @@ def summarize(row):
 def page(db, after=0, limit=100, ids=None):
     with db.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
-            """
+            f"""
           SELECT c.id, c.title, c.category, c.discovered, l.id AS assessment_id,
                  l.evaluated_at, l.decision, l.report->>'classification' AS classification,
                  l.report->>'reason' AS reason, l.report->'model_calls' AS model_calls,
+                 {METHOD} AS method, l.report->>'primary_lookup' AS primary_lookup,
+                 CASE WHEN l.decision='review' AND l.report->>'classification'='review'
+                         AND l.report->>'reason'='no independent replication'
+                      THEN l.report->'preliminary' END AS preliminary,
                  CASE WHEN l.decision='publish' THEN l.report END AS publication,
                  coalesce(s.sources, '[]') AS sources
           FROM candidates c

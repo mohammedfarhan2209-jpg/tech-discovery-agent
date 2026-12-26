@@ -15,6 +15,12 @@ export const labels = {
   verified: "Verified",
 } as const;
 export type Status = Exclude<keyof typeof labels, "all">;
+export const methodLabels = {
+  screening: "Screening only",
+  model: "Local AI called",
+  memory: "Reused analysis",
+  unknown: "Method unknown",
+};
 export type Candidate = {
   id: number;
   title: string;
@@ -24,6 +30,9 @@ export type Candidate = {
   evaluated_at: string | null;
   reason: string | null;
   model_calls: number | null;
+  method?: keyof typeof methodLabels | null;
+  primary_lookup?: string | null;
+  preliminary?: { quote: string; url: string } | null;
   status: Status;
   sources: { name: string; date: string; url: string | null }[];
 };
@@ -75,6 +84,7 @@ export function filterCatalog(
   status: string,
   source: string,
   q: string,
+  method = "",
 ) {
   const term = q.trim().toLowerCase();
   return rows.filter(
@@ -82,6 +92,7 @@ export function filterCatalog(
       (status === "all" ||
         (status === "assessed" && r.status !== "pending") ||
         r.status === status) &&
+      (!method || r.method === method) &&
       (!source || r.sources.some((s) => s.name === source)) &&
       (!term ||
         [

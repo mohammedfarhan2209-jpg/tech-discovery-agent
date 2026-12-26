@@ -187,7 +187,8 @@ def test_foreground_loop_is_exclusive_and_stops_cleanly(monkeypatch, tmp_path):
     stop = Mock()
     phases = iter(("model_unavailable", "waiting"))
 
-    def fake_tick(file):
+    def fake_tick(file, *, backlog):
+        assert not backlog
         assert file == path and status(file)["scheduled"]
         return next(phases)
 
@@ -197,3 +198,94 @@ def test_foreground_loop_is_exclusive_and_stops_cleanly(monkeypatch, tmp_path):
     worker.run(stop, path)
     assert [x.args[0] for x in stop.wait.call_args_list] == [300, 60]
     assert not status(path)["scheduled"]
+
+
+def test_optional_backlog_gap_and_safe_restart(monkeypatch):
+    monkeypatch.setattr(worker, "monotonic", lambda: 0)
+    state = {"run": 8, "assessment_due": (NOW + timedelta(minutes=16)).isoformat()}
+    assess = Mock(return_value={"assessed": 5, "deferred": 0})
+
+    def run_at(minutes, enabled=True, work=True):
+        return worker.step(
+            connection((True,), RUN, (work,)),
+            state,
+            Mock(),
+            NOW + timedelta(minutes=minutes),
+            assess=assess,
+            model_ready=lambda: True,
+            backlog=enabled,
+        )
+
+    assert run_at(16) == "complete"
+    assert not assess.call_args.kwargs["fresh_only"]
+    assert run_at(35) == "backlog_wait"
+    assert run_at(36, False) == "complete" and state["backlog_due"] is None
+    assert run_at(36) == "complete" and assess.call_args.kwargs["fresh_only"]
+    assert state["batches"] == 2 and run_at(37) == "backlog_wait"
+    assert run_at(56, work=False) == "complete" and state["drained"]
+    assert run_at(57) == "complete"
+    assert assess.call_count == 2
+
+
+@pytest.mark.parametrize("minutes,count", [(345, 1), (55, 16)])
+def test_backlog_stops_before_next_scan_or_at_batch_limit(minutes, count):
+    state = {"run": 8, "result": "complete", "batches": count}
+    assess = Mock()
+    assert (
+        worker.step(
+            connection((True,), RUN),
+            state,
+            Mock(),
+            NOW + timedelta(minutes=minutes),
+            assess=assess,
+            model_ready=lambda: True,
+            backlog=True,
+        )
+        == "complete"
+    )
+    assert state["backlog_due"] is None
+    assess.assert_not_called()
+
+
+def test_backlog_does_not_replay_an_interrupted_batch():
+    state = {"run": 8, "result": "partial"}
+    assess = Mock(side_effect=RuntimeError)
+
+    def attempt():
+        return worker.step(
+            connection((True,), RUN, (True,)),
+            state,
+            Mock(),
+            NOW + timedelta(minutes=80),
+            assess=assess,
+            model_ready=lambda: True,
+            backlog=True,
+        )
+
+    with pytest.raises(RuntimeError):
+        attempt()
+    assert attempt() == "interrupted"
+    assert assess.call_count == 1
+
+
+def test_upgrade_from_old_worker_checkpoint_respects_last_update():
+    last = NOW + timedelta(minutes=30)
+    state = {"run": 8, "result": "complete", "updated": last.isoformat()}
+    assess = Mock(return_value={"assessed": 1, "deferred": 0})
+
+    def tick(minutes):
+        return worker.step(
+            connection((True,), RUN, (True,)),
+            state,
+            Mock(),
+            last + timedelta(minutes=minutes),
+            assess=assess,
+            model_ready=lambda: True,
+            backlog=True,
+        )
+
+    assert tick(10) == tick(19) == "backlog_wait"
+    assert state["backlog_due"] == (last + worker.BACKLOG_GAP).isoformat()
+    assert tick(20) == "complete"
+    assert state["batches"] == 2 and assess.call_count == 1
+    assert assess.call_args.kwargs["fresh_only"]

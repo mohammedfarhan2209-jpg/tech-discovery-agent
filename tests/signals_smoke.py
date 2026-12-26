@@ -6,6 +6,7 @@ from psycopg.types.json import Jsonb
 from test_intelligence import now, run
 
 from backend.db import connect
+from backend.intelligence.catalog import page
 from backend.intelligence.queue import REPORT_VERSION, list_reports, pending
 from backend.intelligence.runner import checked_report
 from backend.intelligence.status import coverage
@@ -74,11 +75,24 @@ def check():
         ]
         assert cid
         before = coverage(db)
+        assert sum(before["methods"].values()) == before["assessed"]
+        for method, fields in (
+            ("screening", {"model_calls": 0}),
+            ("memory", {"model_calls": 0, "recalled_from": 10}),
+            ("memory", {"model_calls": 0, "trace": ["research"], "finding": {}}),
+            ("model", {"model_calls": 1}),
+        ):
+            add("review", "review", 26, report=fields)
+            assert page(db, ids=[cid])[0]["method"] == method
+            assert coverage(db)["methods"][method] == before["methods"][method] + 1
         add("emerging", "review", 25)
         # Existing signals can be older than this 25-hour fixture. Check the
         # actual priority and alternation contract without assuming a fresh DB.
         due_ids = [r[0] for r in pending(db, before["candidates"], signals_only=True)]
         assert cid in due_ids
+        assert all(
+            r[-1] is None for r in pending(db, before["candidates"], fresh_only=True)
+        )
         first, second = pending(db, 2)
         assert first[0] == due_ids[0] and first[-1]["classification"] == "emerging"
         assert (second[-1] or {}).get("classification") != "emerging"
@@ -125,6 +139,23 @@ def check():
         assert after["latest"]["emerging"] == before["latest"]["emerging"]
         assert after["latest"]["review"] == before["latest"]["review"] + 1
         assert sum(after["latest"].values()) == after["candidates"]
+        rows = pending(db, 1, source="crossref", fresh_only=True)
+        if rows:
+            cid = rows[0][0]
+            old = {"reason": "metadata only", "version": REPORT_VERSION - 1}
+            add("review", "review", 0, report=old)
+            assert cid in [r[0] for r in pending(db, 500, source="crossref")]
+            add(
+                "review",
+                "review",
+                0,
+                report={
+                    **old,
+                    "version": REPORT_VERSION,
+                    "primary_lookup": "crossref_metadata",
+                },
+            )
+            assert cid not in [r[0] for r in pending(db, 500, source="crossref")]
     print("Queue, cooldown, promotion and withdrawal passed. Rolled back.")
 
 

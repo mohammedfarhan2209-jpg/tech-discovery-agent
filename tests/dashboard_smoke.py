@@ -51,6 +51,7 @@ VERIFIED = {
 }
 STATUS = {
     "counts": {"pending": 3, "review": 2, "rejected": 1, "verified": 1, "emerging": 1},
+    "methods": {"model": 2, "memory": 1, "screening": 2, "unknown": 0},
     "latest": {"started": STAMP, "finished": STAMP, "status": "partial"},
     "last_success": None,
     "sources": [
@@ -163,6 +164,19 @@ def check(browser, width):
     expect(page.locator("table")).to_contain_text("Failed · timeout")
     expect(page.get_by_text("Waiting for source cooldowns")).to_be_visible()
     expect(page.get_by_text("Next scan ·", exact=False)).to_be_visible()
+    expect(page.get_by_text("2 screened without AI", exact=False)).to_be_visible()
+    schedule.update(
+        worker={
+            "phase": "backlog_wait",
+            "updated": STAMP,
+            "backlog": True,
+            "batches": 1,
+            "backlog_due": STAMP,
+        }
+    )
+    page.get_by_role("button", name="Refresh").click()
+    expect(page.get_by_text("1 of 16 batches", exact=False)).to_be_visible()
+    expect(page.get_by_text("Next queue check", exact=False)).to_be_visible()
     schedule.update(next_scan=None, worker={"phase": "low_disk", "updated": STAMP})
     page.get_by_role("button", name="Refresh").click()
     expect(

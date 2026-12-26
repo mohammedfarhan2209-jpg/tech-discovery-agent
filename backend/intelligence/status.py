@@ -4,14 +4,14 @@ import json
 
 from ..db import connect
 from .audit import publishable
-from .queue import LATEST
+from .queue import LATEST, METHOD
 
 
 def coverage(db):
     # One snapshot, including candidates with no assessment and legacy reviews.
     rows = db.execute(
         LATEST
-        + """
+        + f"""
         SELECT CASE
             WHEN l.id IS NULL THEN 'unassessed'
             WHEN l.decision='publish' AND l.report->>'classification'='verified' THEN 'verified'
@@ -23,16 +23,19 @@ def coverage(db):
         count(*) FILTER (WHERE l.report->'trace' ? 'research'),
         count(*) FILTER (WHERE l.report->'trace' ? 'compare_and_score'),
         count(*) FILTER (WHERE jsonb_typeof(l.report->'scores')='object'),
-        CASE WHEN l.decision='publish' THEN l.report END
+        CASE WHEN l.decision='publish' THEN l.report END, {METHOD}
         FROM candidates c LEFT JOIN latest l ON l.candidate_id=c.id
-        GROUP BY 1,2,7 ORDER BY 1,2"""
+        GROUP BY 1,2,7,8 ORDER BY 1,2"""
     ).fetchall()
     counts = dict.fromkeys(
         ("unassessed", "review", "emerging", "rejected", "verified"), 0
     )
+    methods = dict.fromkeys(("screening", "model", "memory", "unknown"), 0)
     reasons = {}
     researched = compared = scored = 0
-    for status, reason, total, research, compare, scores, stored in rows:
+    for status, reason, total, research, compare, scores, stored, method in rows:
+        if method:
+            methods[method] += total
         if stored is not None and not publishable(stored):
             status, reason, scores = "review", "score audit failed", 0
         counts[status] += total
@@ -47,6 +50,7 @@ def coverage(db):
         "candidates": total,
         "assessed": total - counts["unassessed"],
         "latest": counts,
+        "methods": methods,
         "research_step": researched,
         "comparison_step": compared,
         "scored": scored,

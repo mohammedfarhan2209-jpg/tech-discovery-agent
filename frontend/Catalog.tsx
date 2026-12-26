@@ -17,6 +17,7 @@ import {
   type Idea,
   sources,
   labels,
+  methodLabels,
   eligible,
   related,
   link,
@@ -34,6 +35,8 @@ type Props = {
   changePair: (ids: number[]) => void;
 };
 const meaning: Record<string, string> = {
+  "no supported primary source":
+    "The agent could not match this lead to a supported primary source.",
   "metadata only":
     "Only bibliographic information was available. The agent needs a primary source to assess the claim.",
   "no independent replication":
@@ -134,11 +137,12 @@ function Catalog({
     window.location.hash =
       value === "all" ? "technologies" : "technologies/" + value;
   }
+  const [method, setMethod] = useState("");
   const [source, setSource] = useState("");
   const [query, setQuery] = useState("");
   const [limit, show] = useState(20);
   useEffect(() => show(20), [route]);
-  const filtered = filterCatalog(rows, status, source, query);
+  const filtered = filterCatalog(rows, status, source, query, method);
   const counts: Record<string, number> = { all: rows.length };
   for (const row of rows) counts[row.status] = (counts[row.status] ?? 0) + 1;
   counts.assessed = rows.length - (counts.pending ?? 0);
@@ -148,7 +152,7 @@ function Catalog({
   return (
     <section className="catalog">
       <div className="tabs">
-        {Object.entries({ ...labels, assessed: "Assessed" }).map(
+        {Object.entries({ ...labels, assessed: "Processed" }).map(
           ([key, label]) => (
             <button
               key={key}
@@ -193,6 +197,22 @@ function Catalog({
             </option>
           ))}
         </select>
+        <select
+          className="filter"
+          aria-label="Filter processing method"
+          value={method}
+          onChange={(e) => {
+            setMethod(e.target.value);
+            show(20);
+          }}
+        >
+          <option value="">All methods</option>
+          {Object.entries(methodLabels).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
         <span role="status">{filtered.length} results</span>
         <a className="action" href="#ideas">
           <Lightbulb size={16} />
@@ -212,6 +232,7 @@ function Catalog({
               onClick={() => {
                 setQuery("");
                 setSource("");
+                setMethod("");
                 setStatus("all");
               }}
             >
@@ -228,6 +249,7 @@ function Catalog({
               (x) => x.id === r.id && x.assessment_id === r.assessment_id,
             );
             const picked = selected.includes(r.id);
+            const primary = r.preliminary && link(r.preliminary.url);
             return (
               <details key={r.id} className="record">
                 <summary>
@@ -235,6 +257,7 @@ function Catalog({
                     <small>
                       {r.sources.map((s) => sources[s.name]).join(" · ")} ·{" "}
                       {r.category} · {formatDate(r.discovered)}
+                      {r.method && " · " + methodLabels[r.method]}
                     </small>
                     <strong>{r.title}</strong>
                   </span>
@@ -248,7 +271,7 @@ function Catalog({
                     Candidate #{r.id} · Discovered{" "}
                     {formatDate(r.discovered, true)}
                     {r.evaluated_at &&
-                      " · Assessed " + formatDate(r.evaluated_at, true)}
+                      " · Processed " + formatDate(r.evaluated_at, true)}
                     {r.model_calls != null && " · Model calls " + r.model_calls}
                   </p>
                   <p>
@@ -258,6 +281,24 @@ function Catalog({
                         r.reason ||
                         "No decision reason recorded."}
                   </p>
+                  {r.primary_lookup === "arxiv_doi_match" && (
+                    <p>The DOI and title matched an arXiv paper.</p>
+                  )}
+                  {r.primary_lookup === "crossref_metadata" && (
+                    <p>
+                      No unique, usable arXiv match was established for this
+                      DOI.
+                    </p>
+                  )}
+                  {primary && r.preliminary && (
+                    <div className="hold">
+                      <strong>Preliminary evidence · unverified</strong>
+                      <blockquote>{r.preliminary.quote}</blockquote>
+                      <a href={primary} target="_blank" rel="noreferrer">
+                        Read the primary source ↗
+                      </a>
+                    </div>
+                  )}
                   <References row={r} />
                   <div className="actions">
                     {report && (

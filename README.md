@@ -2,7 +2,7 @@
 
 Open **[Technologies](docs/dashboard.md#browse-the-full-queue)** to inspect every candidate and its latest decision. **[Ideas](docs/dashboard.md#explore-ideas-with-the-local-model)** lets you explore pairs, possible products and future scenarios using the local model.
 
-**[Set up the agent on a Windows laptop with WSL 2 or on Linux](docs/laptop.md)**. Check the computer with `python3 scripts/laptop.py check`. The local dashboard and live discovery have separate startup commands.
+**[Set up the agent on a Windows laptop with WSL 2 or on Linux](docs/laptop.md)**. Check the computer with `python3 scripts/laptop.py check`. The local dashboard and live discovery have separate startup commands. For a large queue, [optional backlog processing](docs/laptop.md#optional-faster-processing) can assess fresh candidates between scans. **Activity** distinguishes screening, local model calls and reused analysis.
 
 Phase 1 provides an offline evidence-routing lab. The React client calls a local FastAPI service. Each simulation runs a fresh LangGraph state machine over synthetic records with tracing disabled. It requests the original source, seeks independent support and stops after two lookups. Conflicts trigger review. Ready for analysis means the example passed a provenance check only.
 

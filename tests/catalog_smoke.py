@@ -17,6 +17,7 @@ def check(browser, width):
             "category": "Energy",
             "status": "pending" if i > 5 else "review" if i < 5 else "rejected",
             "reason": None if i > 5 else "metadata only" if i < 5 else "routine",
+            "method": None if i > 5 else "screening",
             "model_calls": None if i > 5 else 0,
             "assessment_id": None if i > 5 else i,
             "evaluated_at": None if i > 5 else STAMP,
@@ -65,6 +66,11 @@ def check(browser, width):
     expect(records).to_have_count(20)
     page.get_by_text("Load more technologies").click()
     expect(records).to_have_count(40)
+    method = page.get_by_label("Filter processing method")
+    method.select_option("screening")
+    expect(records).to_have_count(5)
+    expect(records.first).to_contain_text("Screening only")
+    method.select_option("")
     page.locator(".stats a").nth(1).click()
     expect(records).to_have_count(5)
     page.locator(".tabs button").filter(has_text="Under review").click()
@@ -76,6 +82,26 @@ def check(browser, width):
     expect(records).to_have_count(1)
     expect(records.locator(".actions button")).to_have_count(0)
     page.locator(".stats a").first.click()
+    rows[2].update(
+        method="model",
+        model_calls=1,
+        primary_lookup="arxiv_doi_match",
+        reason="no independent replication",
+        preliminary={
+            "quote": "A controller reduces battery usage in this study.",
+            "url": "https://arxiv.org/abs/2501.10001v1",
+        },
+    )
+    page.get_by_role("button", name="Refresh").click()
+    method.select_option("model")
+    expect(records).to_have_count(1)
+    records.locator("summary").first.click()
+    expect(records).to_contain_text("The DOI and title matched")
+    expect(records.locator("blockquote")).to_contain_text("reduces battery usage")
+    expect(
+        records.get_by_text("Read the primary source", exact=False)
+    ).to_have_attribute("href", "https://arxiv.org/abs/2501.10001v1")
+    method.select_option("")
     page.get_by_label("Filter source").select_option("github")
     expect(page.get_by_text("No matching technologies")).to_be_visible()
     page.get_by_text("Clear filters").click()

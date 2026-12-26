@@ -20,7 +20,8 @@ def report():
                 "SELECT max(finished) AS stamp FROM scan_runs WHERE status='complete'"
             ).fetchone()
             db.row_factory = tuple_row
-            counts = coverage(db)["latest"]
+            stats = coverage(db)
+            counts = stats["latest"]
             counts["pending"] = counts.pop("unassessed")
             return {
                 "latest": latest,
@@ -28,6 +29,7 @@ def report():
                 "sources": sources,
                 "unverified": counts["pending"] + counts["review"] + counts["emerging"],
                 "counts": counts,
+                "methods": stats["methods"],
                 **schedule_status(),
             }
     except (OSError, Error):

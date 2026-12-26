@@ -7,6 +7,7 @@ import shutil
 import signal
 from datetime import UTC, datetime, timedelta
 from threading import Event
+from time import monotonic
 
 import httpx
 import psycopg
@@ -20,6 +21,8 @@ from .schedule_state import STATE, exclusive, read_state, save_state, status
 # Leave room for database growth and recovery.
 RESERVE_MIB = 256
 QUIET = timedelta(minutes=15)
+BACKLOG_GAP = timedelta(minutes=20)
+MAX_BATCHES = 16
 
 
 def free_mib():
@@ -38,7 +41,9 @@ def ready():
         return False
 
 
-def step(db, state, save, now, *, scan=manual, assess=batch, model_ready=ready):
+def step(
+    db, state, save, now, *, scan=manual, assess=batch, model_ready=ready, backlog=False
+):
     """One decision, using a dedicated autocommit session held until disconnect."""
 
     def record(phase, **changes):
@@ -46,6 +51,7 @@ def step(db, state, save, now, *, scan=manual, assess=batch, model_ready=ready):
         save(state)
         return phase
 
+    state.update(backlog=backlog, backlog_due=None)
     if not db.execute("SELECT pg_try_advisory_lock(8391201)").fetchone()[0]:
         return record("busy")
     latest = db.execute(
@@ -62,6 +68,9 @@ def step(db, state, save, now, *, scan=manual, assess=batch, model_ready=ready):
             deferred=None,
             run=None,
             result=None,
+            batches=0,
+            batch_finished=None,
+            drained=False,
         )
         result = scan(connection=db)
         latest = db.execute(
@@ -89,26 +98,76 @@ def step(db, state, save, now, *, scan=manual, assess=batch, model_ready=ready):
             assessment_due=None,
             assessed=None,
             deferred=None,
+            batches=0,
         )
-    if not state.get("assessment_due"):
+    extra = not state.get("assessment_due")
+    count = state.get("batches", 1 if extra else 0)
+    if extra:
         if state.get("phase") == "assessing":
             state["result"] = "interrupted"
-        return record(state.get("result") or "waiting")
+        previous = state.get("result") or "waiting"
+        if (
+            not backlog
+            or previous not in ("complete", "partial")
+            or count >= MAX_BATCHES
+            or state.get("drained")
+            or not finished
+            or outcome not in ("complete", "partial")
+        ):
+            return record(previous)
+        # Older checkpoints recorded the run and its result but no batch time.
+        last = state.get("batch_finished")
+        if not last:
+            # Conservatively use the previous worker's last heartbeat once.
+            last = state.get("updated") or (finished + QUIET).isoformat()
+            state.update(batch_finished=last, batches=count)
+        due = max(datetime.fromisoformat(last), finished + QUIET) + BACKLOG_GAP
+        if max(now, due) + QUIET >= started + timedelta(hours=hours):
+            return record(previous)
+        state["backlog_due"] = due.isoformat()
+        if now < due:
+            return record("backlog_wait")
+        if not db.execute("""SELECT EXISTS (SELECT 1 FROM candidates c
+             WHERE NOT EXISTS (SELECT 1 FROM assessments a WHERE a.candidate_id=c.id))""").fetchone()[
+            0
+        ]:
+            return record(previous, drained=True, backlog_due=None)
     if not finished or outcome not in ("complete", "partial"):
         return record("interrupted", assessment_due=None, result="interrupted")
-    if now < datetime.fromisoformat(state["assessment_due"]):
+    if not extra and now < datetime.fromisoformat(state["assessment_due"]):
         return record("cooldown")
     if not model_ready():
         return record("model_unavailable")
     # Consume the attempt before inference. A crash never replays a partial batch.
-    record("assessing", assessment_due=None, result="interrupted")
-    result = assess("llama", limit=5, connection=db)
+    record(
+        "assessing",
+        assessment_due=None,
+        backlog_due=None,
+        result="interrupted",
+        batches=count + 1,
+    )
+    start_time = monotonic()
+    result = assess("llama", limit=5, connection=db, fresh_only=extra)
+    done = now + timedelta(seconds=monotonic() - start_time)
     phase = "partial" if result["deferred"] else "complete"
-    return record(phase, result=phase, **result)
+    due = done + BACKLOG_GAP
+    more = (
+        backlog
+        and count + 1 < MAX_BATCHES
+        and due + QUIET < started + timedelta(hours=hours)
+    )
+    return record(
+        phase,
+        result=phase,
+        batch_finished=done.isoformat(),
+        backlog_due=due.isoformat() if more else None,
+        **result,
+    )
 
 
-def tick(path=STATE):
+def tick(path=STATE, *, backlog=False):
     state = read_state(path)
+    state.update(backlog=backlog, backlog_due=None)
 
     def save(value):
         save_state(path, value)
@@ -125,20 +184,20 @@ def tick(path=STATE):
             if not agent_ready(db):
                 raise RuntimeError("Database permissions are incompatible")
             now = db.execute("SELECT clock_timestamp()").fetchone()[0]
-            return step(db, state, save, now)
+            return step(db, state, save, now, backlog=backlog)
     except (OSError, psycopg.Error, RuntimeError, httpx.HTTPError):
         state.update(phase="error", updated=datetime.now(UTC).isoformat())
         save(state)
         return "error"
 
 
-def run(stop, path=STATE):
+def run(stop, path=STATE, *, backlog=False):
     if os.getenv("TDA_SCHEDULE_ENABLED") != "1":
         raise SystemExit("Scheduling is off. No work started.")
     with exclusive(path):
         previous = None
         while not stop.is_set():
-            phase = tick(path)
+            phase = tick(path, backlog=backlog)
             if phase != previous:
                 print(json.dumps({"worker": phase}), flush=True)
                 previous = phase
@@ -151,6 +210,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--run", action="store_true", help="Explicitly start the foreground worker"
+    )
+    parser.add_argument(
+        "--backlog", action="store_true", help="Process fresh candidates between scans"
     )
     args = parser.parse_args()
     if not args.run:
@@ -169,7 +231,7 @@ def main():
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     try:
-        run(stop)
+        run(stop, backlog=args.backlog)
     except BlockingIOError as exc:
         raise SystemExit("Another worker owns this checkout") from exc
 
