@@ -76,7 +76,7 @@ def primary(row, get):
     return None
 
 
-def followup(doc, get, audit=None):
+def followup(doc, get, audit=None, *, cutoff=None):
     names = labels(doc.title)
     alias = introduced_name(doc)
     if alias:
@@ -103,7 +103,13 @@ def followup(doc, get, audit=None):
         page = entries(get("papers", path))
         if len(page) > 8:
             raise ValueError("paper search exceeded result limit")
+        eligible_entries = len(page)
         for study in documents(page):
+            # Future papers must not contribute to the audit or suppress an
+            # eligible record with the same ID, even if nobody scores them.
+            if cutoff is not None and study.date > cutoff:
+                eligible_entries -= 1
+                continue
             identifier = paper_id(study.url)
             if not identifier or identifier in seen:
                 continue
@@ -127,6 +133,6 @@ def followup(doc, get, audit=None):
                 audit["predating_primary"] = older
         # Only refine a saturated first search. A failed second request must
         # propagate so a partial result cannot replace a previous assessment.
-        if len(page) < 8:
+        if eligible_entries < 8:
             break
     return results

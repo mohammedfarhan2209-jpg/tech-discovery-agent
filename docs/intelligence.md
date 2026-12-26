@@ -46,7 +46,7 @@ The model supplies structured findings, comparisons and hypotheses. A second mod
 
 ## Operating boundary
 
-Scan and analysis are separate manual commands. No recurring task or external notification is enabled. The evidence lab is synthetic. The [Phase 4 dashboard](dashboard.md) reads stored results. Lifecycle tracking, historical quality evaluation and deployment remain future work. GitHub contains source only. Docker volumes may disappear when a workspace is replaced. Durable private backups require a separate plan before relying on the agent across sessions.
+Scan and analysis are separate manual commands. No recurring task or external notification is enabled. The evidence lab is synthetic. The [Phase 4 dashboard](dashboard.md) reads stored results. See [memory and history](memory.md) and the [Phase 6 evaluation](evaluation.md) for subsequent checks. Deployment remains future work. GitHub contains source only. Docker volumes may disappear when a workspace is replaced. Durable private backups require a separate plan before relying on the agent across sessions.
 
 ## Trial outcome
 

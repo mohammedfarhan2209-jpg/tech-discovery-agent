@@ -8,6 +8,7 @@ from .policy import (
     Evaluation,
     Finding,
     calculate_scores,
+    complete_finding,
     evidence_gaps,
     score_explanation,
 )
@@ -55,9 +56,21 @@ def recalculate(data):
         or primary["url"] == study["url"]
     ):
         raise ValueError("missing source pair")
+    primary_date = datetime.fromisoformat(primary["date"])
+    study_date = datetime.fromisoformat(study["date"])
+    if (
+        primary_date.utcoffset() is None
+        or study_date.utcoffset() is None
+        or not primary_date <= study_date <= cutoff
+    ):
+        raise ValueError("invalid evidence chronology")
     finding = Finding.model_validate(data["finding"])
     evaluation = Evaluation.model_validate(data["evaluation"])
-    if finding.novelty not in {"new", "advance"} or evidence_gaps(evaluation):
+    if (
+        not complete_finding(finding)
+        or finding.novelty not in {"new", "advance"}
+        or evidence_gaps(evaluation)
+    ):
         raise ValueError("incomplete assessment")
     scores = calculate_scores(evaluation)
     passed = scores["overall"] >= threshold

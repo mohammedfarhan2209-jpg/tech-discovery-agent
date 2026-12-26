@@ -10,6 +10,8 @@ Phase 4 adds the [local discovery dashboard](docs/dashboard.md). Browse signals,
 
 Phase 5 adds [agent memory and recovery](docs/memory.md). The agent can reuse a matching extraction across retries and track separate revisions. Expand **Assessment history** in a report to review earlier decisions and related milestones. Local backups include a restore and restart check.
 
+Phase 6 adds [offline evaluation results and instructions](docs/evaluation.md). Run `sh scripts/check-phase6.sh` against an initialized development database to check evidence dates, decisions, citations and duplicates. The local model trial uses separate private inputs.
+
 ## Local setup
 
 Tested with Python 3.12, uv, Node 24 and npm 11. From the project root run the following commands.

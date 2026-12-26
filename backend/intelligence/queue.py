@@ -10,7 +10,7 @@ from ..db import connect
 from .audit import publishable
 from .policy import self_comparison
 
-REPORT_VERSION = 8
+REPORT_VERSION = 9
 
 LATEST = """WITH latest AS (
  SELECT DISTINCT ON (candidate_id) candidate_id,decision,report,evaluated_at,id

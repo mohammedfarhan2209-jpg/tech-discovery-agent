@@ -7,11 +7,11 @@ from .policy import (
     Evaluation,
     Finding,
     baseline_issue,
+    complete_finding,
     eligible,
     evidence_gaps,
     measured_comparison,
     missing_topics,
-    norm,
     preflight,
     quoted,
     research_plan,
@@ -88,10 +88,7 @@ def build(research, infer, now, threshold):
 
     def compare(s):
         f = s["finding"]
-        if any(
-            norm(v) in ("unknown", "n/a", "none", "not specified")
-            for v in f.model_dump().values()
-        ):
+        if not complete_finding(f):
             return stop("incomplete comparison")
         issue = baseline_issue(s["docs"][0], f.baseline)
         if issue:

@@ -251,7 +251,9 @@ def analyze(row, tools, model, now, threshold, previous=None, *, memory=None):
         return model(schema, docs, cutoff)
 
     audit = {}
-    result = assess(doc, lambda p: followup(p, tools, audit), infer, now, threshold)
+    result = assess(
+        doc, lambda p: followup(p, tools, audit, cutoff=now), infer, now, threshold
+    )
     if audit:
         result["replication_search"] = audit
     if comparison:

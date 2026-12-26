@@ -399,19 +399,32 @@ def self_comparison(title, baseline, alias=None):
     }
 
 
-def baseline_issue(doc, baseline):
-    """Require the primary source to name a distinct comparator."""
-    name = norm(baseline)
-    if name in {
+MISSING_VALUES = frozenset(
+    {
         "unknown",
         "n/a",
         "none",
         "not specified",
-        "no baseline",
+        "not applicable",
         "not provided",
         "unspecified",
-        "no comparison",
-    }:
+        "not available",
+        "not reported",
+    }
+)
+
+
+def complete_finding(finding):
+    return all(
+        norm(value).rstrip(".") not in MISSING_VALUES
+        for value in finding.model_dump().values()
+    )
+
+
+def baseline_issue(doc, baseline):
+    """Require the primary source to name a distinct comparator."""
+    name = norm(baseline)
+    if name.rstrip(".") in MISSING_VALUES or name in {"no baseline", "no comparison"}:
         return "baseline unspecified"
     if self_comparison(doc.title, baseline, introduced_name(doc)):
         return "baseline names the subject"
@@ -454,8 +467,9 @@ def contribution(text):
 
 def software_signal(doc, finding):
     """An isolated version bump or component name cannot establish a capability."""
-    if not doc.url.startswith("https://github.com/"):
+    if paper_id(doc.url):
         return True
+    release = doc.url.startswith("https://github.com/")
     support = finding.support
     if re.search(
         r"\b(?:will|planned|might|not|never|experimental proposal|upcoming|could)\b",
@@ -463,7 +477,10 @@ def software_signal(doc, finding):
         re.IGNORECASE,
     ):
         return False
-    return measured_comparison(support, finding.baseline) or bool(
+    # A non-release source may describe its mechanism in the selected quote
+    # and give a measured result against the named baseline elsewhere.
+    comparison = support if release else doc.body
+    return measured_comparison(comparison, finding.baseline) or bool(
         re.search(
             r"\b(?:enables?|allows?|now supports?|introduces?|adds? support for)\s+(?:[\w-]+\s+){2,}[\w-]+",
             support,
@@ -477,13 +494,11 @@ def supported_advance(doc, f):
     return (
         f.novelty in {"advance", "new"}
         and any(f.support == text for _, text in selectable_passages(doc.body))
-        and (
-            not doc.url.startswith("https://arxiv.org/abs/") or contribution(f.support)
-        )
+        and (not paper_id(doc.url) or contribution(f.support))
         and norm(f.change) not in {"new", "advance", "novel", "improved"}
         and software_signal(doc, f)
         and all(
-            norm(x) not in {"unknown", "not specified", "none", "n/a"}
+            norm(x).rstrip(".") not in MISSING_VALUES
             for x in (f.change, f.explanation, f.mechanism)
         )
     )
