@@ -27,3 +27,21 @@ The dashboard test uses intercepted synthetic responses, including a verified ca
 A separate local check showed five emerging signals and zero verified discoveries from PostgreSQL. The live feed fit nine viewport widths between 320 and 1280 pixels. The verified score display was tested with synthetic data only.
 
 Proposed commit — `feat: add responsive discovery feed, evidence details, bookmarks and scan status`
+
+## Browse the full queue
+
+Open **Technologies** or click a count in the header. The catalog includes unassessed leads, ordinary reviews, rejections, emerging signals and verified reports. **Assessed** includes all four completed decision categories. Click an entry to see source links, event dates, decision reason, model call count when recorded and assessment history. A zero call count can mean an early metadata check or reuse of a previous finding. The Activity page links directly to the pending, review and rejection lists. A candidate can appear in several source filters without counting twice in the overall total.
+
+Search covers titles, categories, source names and stored reasons. The browser requests summaries in pages of 100 from `GET /api/candidates` when Technologies or Ideas opens. It shows the newest candidate IDs first in groups of 20. Each entry uses the latest assessment. An invalid publication audit goes to review. The API omits raw model output, prompts, source bodies and unpublished scores. Hacker News links open the discussion. Updates during loading can change counts across separate requests. Use Refresh after a batch finishes.
+
+## Explore ideas with the local model
+
+1. In **Technologies**, expand a candidate and click **Add to pair**. In **Ideas**, choose a second candidate. Suggestions use shared title words only. You can also select both entries directly in Ideas. Rejected entries and failed score audits are excluded.
+2. With the local model running, use **Copy command** and paste into a second Ubuntu terminal. The command assumes the default checkout at `~/tech-discovery-agent`. If your installation is elsewhere, run the Python part from the project root. It takes two numeric candidate IDs. An active scan, assessment or backup can delay this step. If busy, retry after it finishes.
+3. Click **Refresh** in Ideas. **Combinations** shows the proposed fit, uncertainty and a practical test. **Startup ideas** shows business hypotheses. **Future outlook** shows conditional scenarios, recorded adoption barriers and available verified future potential scores. A score is an assessment of the supplied evidence, not a probability.
+
+Running the command sends two titles, categories, statuses and available emerging or verified summaries to the existing loopback model for one structured response. A title alone may be misleading. Treat proposals as speculation, especially when either candidate lacks a report. The model may find no clear fit. The agent never uses ideas as verification evidence. Loading or refreshing a page does not start inference or source collection.
+
+The latest 25 pairs are saved in `secrets/ideas.json` outside Git and the PostgreSQL backup. Regenerating a pair replaces its previous idea. A new assessment of either candidate hides the old proposal until you regenerate it. The command keeps the database read-only. No schema changes or new dependencies are needed.
+
+Run `python3 tests/catalog_smoke.py` against the built local service to exercise a synthetic queue, filtering, pair selection, idea display and error recovery at three screen widths.

@@ -8,6 +8,8 @@ import {
   ChevronDown,
   CircleAlert,
   Compass,
+  Layers,
+  Lightbulb,
   FlaskConical,
   RefreshCw,
   Search,
@@ -30,21 +32,25 @@ import {
   type Report,
 } from "./data";
 import "./style.css";
+import { Research } from "./Catalog";
+import { sources as names } from "./catalog";
 
-const names: Record<string, string> = {
-  arxiv: "arXiv",
-  crossref: "Crossref",
-  github: "GitHub",
-  hn: "Hacker News",
-};
 const navigation = [
   ["discover", "Discover", Compass],
+  ["technologies", "Technologies", Layers],
+  ["ideas", "Ideas", Lightbulb],
   ["saved", "Saved", Bookmark],
   ["activity", "Activity", Activity],
 ] as const;
 function route() {
   const key = location.hash.slice(1);
-  return ["lab", "activity", "saved"].includes(key) ? key : "discover";
+  if (
+    /^technologies(\/(pending|review|rejected|emerging|verified|assessed))?$/.test(
+      key,
+    )
+  )
+    return key;
+  return ["ideas", "lab", "activity", "saved"].includes(key) ? key : "discover";
 }
 
 const phases: Record<string, string> = {
@@ -103,8 +109,11 @@ function ActivityPage({ health: h }: { health: Health }) {
       </div>
       <h2>Assessment queue</h2>
       <p>
-        {h.counts.pending} awaiting assessment · {h.counts.review} under review
-        · {h.counts.rejected} rejected
+        <a href="#technologies/pending">
+          {h.counts.pending} awaiting assessment
+        </a>{" "}
+        · <a href="#technologies/review">{h.counts.review} under review</a> ·{" "}
+        <a href="#technologies/rejected">{h.counts.rejected} rejected</a>
       </p>
       <h2>Agent schedule</h2>
       {h.scheduled && h.worker ? (
@@ -143,6 +152,9 @@ function readSaved(): number[] {
 }
 function Dashboard() {
   const [page, setPage] = useState(route);
+  const [pair, changePair] = useState<number[]>([]);
+  const catalog = page.startsWith("technologies");
+  const research = catalog || page === "ideas";
   const [snapshot, setSnapshot] = useState<{
     health: Health;
     items: Report[];
@@ -274,7 +286,7 @@ function Dashboard() {
               <a
                 key={id}
                 href={"#" + id}
-                aria-current={page === id ? "page" : undefined}
+                aria-current={page.split("/")[0] === id ? "page" : undefined}
               >
                 <Icon size={17} />
                 {label}
@@ -309,11 +321,15 @@ function Dashboard() {
           <Waves />
           <div className="intro">
             <h1>
-              {page === "activity"
-                ? "Agent activity"
-                : page === "saved"
-                  ? "Saved signals"
-                  : "Discovery feed"}
+              {catalog
+                ? "All technologies"
+                : page === "ideas"
+                  ? "Technology ideas"
+                  : page === "activity"
+                    ? "Agent activity"
+                    : page === "saved"
+                      ? "Saved signals"
+                      : "Discovery feed"}
             </h1>
             <div className="scan">
               <i
@@ -338,10 +354,17 @@ function Dashboard() {
             </div>
           </div>
           <div className="stats">
-            {stats.map(([name, value]) => (
+            {stats.map(([name, value], i) => (
               <div key={name}>
-                <strong>{health ? value : "—"}</strong>
-                <div>{name}</div>
+                <a
+                  href={
+                    "#technologies" +
+                    ["", "/assessed", "/emerging", "/verified"][i]
+                  }
+                >
+                  <strong>{health ? value : "—"}</strong>
+                  {name}
+                </a>
               </div>
             ))}
           </div>
@@ -351,7 +374,9 @@ function Dashboard() {
             ? "Refreshing feed"
             : error
               ? "Refresh failed"
-              : "Showing " + filtered.length + " reports"}
+              : research
+                ? "Research updated"
+                : "Showing " + filtered.length + " reports"}
         </div>
         {error && (
           <div className="notice" role="alert">
@@ -377,7 +402,17 @@ function Dashboard() {
           </div>
         )}
         {health && page === "activity" && <ActivityPage health={health} />}
-        {health && page !== "activity" && (
+        {research && (
+          <Research
+            route={page}
+            reports={items}
+            open={select}
+            revision={revision}
+            pair={pair}
+            changePair={changePair}
+          />
+        )}
+        {health && !research && page !== "activity" && (
           <>
             <div className="toolbar">
               <div className="tabs">
@@ -506,13 +541,19 @@ function Dashboard() {
                   {!feed.length && page === "saved"
                     ? "Use the bookmark on a signal to save it here."
                     : noResults
-                      ? "Run a manual assessment batch, then refresh the feed."
+                      ? total
+                        ? "Browse the candidate list to see what the agent collected and why it made each decision."
+                        : "New signals will appear here after the agent finds supporting evidence."
                       : filters.kind === "verified"
                         ? "Verification requires independent evidence and a passing score."
                         : "Try a different search or reset the filters."}
                 </p>
                 {noResults ? (
-                  <a href="#activity">Check source activity</a>
+                  total ? (
+                    <a href="#technologies">Browse all {total} candidates →</a>
+                  ) : (
+                    <a href="#activity">Check source activity</a>
+                  )
                 ) : page === "saved" && !feed.length ? (
                   <a href="#discover">Browse signals</a>
                 ) : (

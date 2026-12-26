@@ -15,7 +15,11 @@ type Timeline = {
   related: { label: string; date: string }[];
 };
 
-function Events({ report }: { report: Report }) {
+type Subject = Pick<Report, "id" | "assessment_id"> & {
+  verified?: boolean;
+  status?: string;
+};
+function Events({ report }: { report: Subject }) {
   const [data, setData] = useState<Timeline>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -47,7 +51,8 @@ function Events({ report }: { report: Report }) {
   const stale =
     report.assessment_id &&
     (report.assessment_id !== latest?.id ||
-      latest?.status !== (report.verified ? "verified" : "emerging"));
+      latest?.status !==
+        (report.status ?? (report.verified ? "verified" : "emerging")));
   return (
     <>
       {stale && (
@@ -95,7 +100,7 @@ function Events({ report }: { report: Report }) {
   );
 }
 
-export function History({ report }: { report: Report }) {
+export function History({ report }: { report: Subject }) {
   const [open, setOpen] = useState(false);
   return (
     <section>

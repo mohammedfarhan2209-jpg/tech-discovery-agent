@@ -1,0 +1,339 @@
+.dashboard {
+  nav {
+    margin-right: 0;
+    gap: 22px;
+  }
+  .stats a:hover,
+  .activity a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .activity a,
+  .catalog a,
+  .ideas a {
+    color: var(--blue);
+    font-weight: 550;
+  }
+  .catalog,
+  .ideas {
+    padding-bottom: 32px;
+  }
+  .catalog .tabs,
+  .ideas .tabs {
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: flex-start;
+  }
+  .catalog .tabs button {
+    padding: 8px 10px;
+  }
+  .catalog-tools,
+  .actions,
+  .action,
+  .references,
+  .record > summary,
+  .matches button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .catalog-tools,
+  .actions,
+  .references {
+    flex-wrap: wrap;
+  }
+  .catalog-tools {
+    margin: 18px 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .catalog-tools .search {
+    flex: 1;
+    max-width: 400px;
+  }
+  .catalog-tools .action {
+    margin-left: auto;
+  }
+  .action {
+    font-weight: 600;
+    color: var(--blue);
+    font-size: 14px;
+    background: #edf1ff;
+    padding: 9px 13px;
+    border-radius: 9px;
+    gap: 6px;
+  }
+  .action:hover {
+    background: #dae3ff;
+  }
+  .records,
+  .pair-box,
+  .concept {
+    border: 1px solid var(--border);
+    background: white;
+    border-radius: 16px;
+    margin-bottom: 20px;
+  }
+  .record + .record {
+    border-top: 1px solid var(--border);
+  }
+  .record > summary {
+    padding: 17px 22px;
+    gap: 18px;
+    color: inherit;
+    font-weight: 400;
+    border-radius: 12px;
+  }
+  .record > summary::-webkit-details-marker {
+    display: none;
+  }
+  .record > summary:hover,
+  .record[open] > summary {
+    background: #f1f5ff;
+  }
+  .record[open] > summary svg {
+    transform: rotate(180deg);
+  }
+  .row-copy {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .row-copy strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .catalog small,
+  .ideas small,
+  .stamp {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .state {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #4c5d76;
+    background: #f0f3f7;
+    padding: 5px 10px;
+    border-radius: 20px;
+  }
+  .state.review {
+    background: #fff2d9;
+    color: #905209;
+  }
+  .state.rejected {
+    background: #fff0f0;
+    color: #963e47;
+  }
+  .state.verified {
+    background: #dff9ec;
+    color: #166745;
+  }
+  .state.emerging {
+    background: #e7edff;
+    color: #2247be;
+  }
+  .inside {
+    padding: 18px 22px;
+    color: #36445e;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .inside > p + p {
+    margin-top: 10px;
+  }
+  .references {
+    margin: 12px 0;
+    gap: 16px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .references a {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .actions:not(:empty) {
+    margin: 16px 0;
+  }
+  .catalog .more {
+    padding: 0 18px;
+  }
+  .pair-box,
+  .concept {
+    padding: 24px;
+    overflow-wrap: anywhere;
+  }
+  .ideas h2 {
+    font-size: 20px;
+    letter-spacing: -0.45px;
+    line-height: 1.35;
+  }
+  .ideas h3 {
+    font-size: 15px;
+    margin-top: 16px;
+  }
+  .ideas p {
+    font-size: 14px;
+    color: #50607d;
+    margin: 8px 0 16px;
+  }
+  .ideas .hint {
+    margin: 14px 0 22px;
+  }
+  .pair-select,
+  .concepts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+  .pair-select label,
+  .matches {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .pair-select small {
+    display: block;
+    margin-top: 8px;
+    font-weight: 400;
+  }
+  .pair-select select {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    background: #f8faff;
+    border: 1px solid #d9e0ee;
+    border-radius: 9px;
+    height: 44px;
+    padding: 0 9px;
+    font-weight: 400;
+    text-overflow: ellipsis;
+  }
+  .matches,
+  .run-idea {
+    margin-top: 20px;
+    padding: 16px;
+    border-radius: 12px;
+    background: #f5f8ff;
+  }
+  .matches button {
+    text-align: left;
+    font-weight: 500;
+    width: 100%;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--blue);
+  }
+  .matches small {
+    margin-left: auto;
+    min-width: 110px;
+  }
+  .run-idea code {
+    display: block;
+    margin-bottom: 12px;
+    padding: 12px;
+    background: #17294c;
+    color: white;
+    border-radius: 8px;
+  }
+  .concept small {
+    display: block;
+    margin-bottom: 8px;
+  }
+  .concept {
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 1050px) {
+  .dashboard nav {
+    gap: 14px;
+  }
+  .dashboard nav a {
+    font-size: 13px;
+    gap: 5px;
+  }
+}
+@media (max-width: 960px) {
+  .dashboard .top .wrap {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 14px;
+    row-gap: 6px;
+  }
+  .dashboard nav {
+    order: 3;
+    width: 100%;
+    height: 54px;
+    gap: 0;
+    justify-content: space-around;
+  }
+}
+@media (max-width: 680px) {
+  .dashboard {
+    nav a {
+      flex-direction: column;
+      justify-content: center;
+      font-size: 12px;
+      gap: 3px;
+    }
+    nav b {
+      display: none;
+    }
+    .catalog .tabs button,
+    .ideas .tabs button {
+      font-size: 12px;
+      padding: 7px;
+    }
+    .catalog-tools .search {
+      flex: 1 0 100%;
+      max-width: 100%;
+    }
+    .catalog-tools .filter {
+      width: 125px;
+    }
+    .catalog-tools .action {
+      font-size: 12px;
+      padding: 7px;
+    }
+    .catalog-tools span {
+      font-size: 12px;
+    }
+    .record > summary {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      padding: 15px;
+    }
+    .record > summary svg {
+      grid-column: 2;
+      grid-row: 1 / 3;
+    }
+    .state {
+      justify-self: start;
+    }
+    .inside,
+    .pair-box,
+    .concept {
+      padding: 15px;
+    }
+    .pair-select,
+    .concepts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .matches button {
+      flex-wrap: wrap;
+    }
+    .matches small {
+      margin-left: 0;
+    }
+  }
+}
+@media (max-width: 380px) {
+  .dashboard nav a {
+    font-size: 10px;
+  }
+}
