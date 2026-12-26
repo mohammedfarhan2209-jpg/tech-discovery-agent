@@ -11,7 +11,7 @@ from threading import Event
 import httpx
 import psycopg
 
-from .db import connect
+from .db import agent_ready, connect
 from .discovery.engine import manual, schedule_due
 from .intelligence.runner import batch
 from .main import settings
@@ -122,6 +122,8 @@ def tick(path=STATE):
     try:
         with connect() as db:
             db.autocommit = True
+            if not agent_ready(db):
+                raise RuntimeError("Database permissions are incompatible")
             now = db.execute("SELECT clock_timestamp()").fetchone()[0]
             return step(db, state, save, now)
     except (OSError, psycopg.Error, RuntimeError, httpx.HTTPError):

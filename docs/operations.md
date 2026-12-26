@@ -1,6 +1,6 @@
 # Phase 7 • Private access and scheduled discovery
 
-**Local code tested. Deployment and recurring scans remain off.** No new account, dependency, database migration or hosted resource is required for these tests. The development machine has about 79 MiB free. The worker pauses below a 256 MiB reserve. This is a safety margin for the project disk only. Check available space for PostgreSQL and its backups separately.
+**Local code tested. Deployment and recurring scans remain off.** No new account, dependency, database migration or hosted resource is required for these tests on the initialized project. The worker pauses below a 256 MiB reserve on the project disk. Check available space for PostgreSQL and its backups separately.
 
 ## Check the installation
 
@@ -14,6 +14,26 @@ sh scripts/check-phase7.sh
 The first command reports status without starting a worker. The second includes the Phase 6 checks, a simulated cycle, frontend tests, a build and an HTTPS browser check. The latter needs the existing system Python with Playwright, Chromium at `/usr/bin/chromium` and OpenSSL. It uses a fresh temporary key and certificate on a random loopback port. The Python client trusts just that test certificate and checks its IP address. Chromium accepts the test public key for this run only. No trust settings are installed on the device.
 
 To exercise Qwen3, start the [local model](intelligence.md#local-trial) separately, use `sh scripts/check-phase7.sh --model` and stop the model after testing. The cycle exercises real ingestion, LangGraph and PostgreSQL with simulated time and source responses. It selects only the test candidate, reserves the batch, checks a restart and rolls back the records. Sequence counters may advance. It does not register a timer or scan the internet.
+
+## Check the host before activation
+
+With the existing local Compose database and model running, use the local Docker context from the project root.
+
+```sh
+.venv/bin/python -m backend.preflight
+```
+
+The command prints JSON and exits with code 1 if any check fails. It starts no services, runs no inference and makes no requests to discovery sources. A stopped model is expected to fail the health check. Use the list in `failed` to locate a problem.
+
+| Check | What to verify |
+| --- | --- |
+| `project_space`, `postgres_space` | Allow at least 256 MiB free on each filesystem plus room for growth and backups. The two readings may refer to the same disk. An unknown reading fails the check. |
+| `postgres_healthy_and_loopback` | Check Docker Compose access, the database health check and the single mapping from 127.0.0.1 port 55432 to PostgreSQL port 5432. |
+| `database_access` | Confirm migrations 001 through 003 and the restricted application account. The API and worker also check required tables, selected columns, vector support, table permissions and sequence access. The worker stops before contacting sources on a failed check and retries in five minutes. |
+| `dashboard_build` | Confirm the frontend build produced `frontend/dist/index.html`. |
+| `local_model_health` | Confirm the local inference server answers its health endpoint on port 18081. The launch script checks the model file separately. |
+
+The Docker checks run only in this command. The worker needs no Docker access. A passing result still requires separate verification of trusted HTTPS, device access, backup recovery, uptime and cost before deployment.
 
 ## Private HTTPS service
 

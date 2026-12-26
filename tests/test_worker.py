@@ -54,7 +54,7 @@ def test_low_disk_prevents_database_and_source_access(tmp_path, monkeypatch):
 def test_recover_after_database_failure(tmp_path, monkeypatch):
     path = tmp_path / "worker.json"
     monkeypatch.setattr(worker, "free_mib", lambda: worker.RESERVE_MIB)
-    db = connection((NOW,), (False,))
+    db = connection((True,), (NOW,), (False,))
     db.__enter__.return_value = db
     monkeypatch.setattr(
         worker, "connect", Mock(side_effect=[OSError("private error"), db])
@@ -62,6 +62,17 @@ def test_recover_after_database_failure(tmp_path, monkeypatch):
     assert worker.tick(path) == "error"
     assert "private error" not in path.read_text()
     assert worker.tick(path) == "busy"
+
+
+def test_incompatible_database_stops_before_scan(tmp_path, monkeypatch):
+    path = tmp_path / "worker.json"
+    db = connection((False,))
+    db.__enter__.return_value = db
+    monkeypatch.setattr(worker, "free_mib", lambda: worker.RESERVE_MIB)
+    monkeypatch.setattr(worker, "connect", lambda: db)
+    monkeypatch.setattr(worker, "step", lambda *_: pytest.fail("worker started"))
+    assert worker.tick(path) == "error"
+    assert read_state(path)["phase"] == "error"
 
 
 @pytest.mark.parametrize(

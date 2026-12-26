@@ -54,17 +54,45 @@ def connect():
     )
 
 
+def agent_ready(db):
+    """Check installed capabilities without writing data or needing admin access."""
+    # schema_versions is intentionally readable only by the database owner.
+    # Probe the relations and privileges that the agent actually needs instead.
+    return db.execute("""
+        WITH columns_check AS (
+            SELECT embedding, checkpoint, report, available_at
+            FROM public.evidence, public.source_state,
+                 public.assessments, public.research_checkpoints LIMIT 0
+        ), required(name, mutable) AS (VALUES
+            ('sources', true), ('evidence', true),
+            ('scan_runs', true), ('scan_results', false), ('source_state', true),
+            ('candidates', false), ('candidate_keys', false), ('observations', false),
+            ('assessments', false), ('research_checkpoints', true)
+        )
+        SELECT current_user = 'discovery_app'
+            AND vector_dims('[1]'::vector) = 1
+            AND NOT has_schema_privilege('public', 'CREATE')
+            AND NOT has_database_privilege(current_database(), 'TEMP')
+            AND (SELECT bool_and(
+                has_table_privilege('public.' || name, 'SELECT')
+                AND has_table_privilege('public.' || name, 'INSERT')
+                AND has_table_privilege('public.' || name, 'UPDATE') = mutable
+                AND NOT has_table_privilege('public.' || name, 'DELETE,TRUNCATE')
+            ) FROM required)
+            AND (SELECT bool_and(has_sequence_privilege(name, 'USAGE'))
+                 FROM unnest(ARRAY['public.sources_id_seq', 'public.evidence_id_seq',
+                     'public.scan_runs_id_seq', 'public.candidates_id_seq',
+                     'public.assessments_id_seq']) AS seq(name))
+    """).fetchone() == (True,)
+
+
 def status():
     import psycopg
 
     try:
         with connect() as db:
-            db.execute("SELECT embedding FROM evidence LIMIT 0")
-            return (
-                "ready"
-                if db.execute("SELECT vector_dims('[1]'::vector)").fetchone() == (1,)
-                else "unavailable"
-            )
+            db.execute("SET TRANSACTION READ ONLY")
+            return "ready" if agent_ready(db) else "unavailable"
     except FileNotFoundError:
         return "unconfigured"
     except (OSError, psycopg.Error):

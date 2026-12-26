@@ -1,8 +1,9 @@
 """Run manually against the local migrated development database."""
 
-from backend.db import connect
+from backend.db import agent_ready, connect
 
 with connect() as db:
+    assert agent_ready(db), "Check migrations 001–003 and application grants"
     assert db.execute("SELECT current_user").fetchone() == ("discovery_app",)
     assert db.execute(
         "SELECT has_schema_privilege('public','CREATE'),has_table_privilege('sources','DELETE'),has_database_privilege('discovery','TEMP')"

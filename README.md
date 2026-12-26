@@ -1,5 +1,7 @@
 # Tech Discovery Agent
 
+**[Set up the agent on a Windows laptop with WSL 2 or on Linux](docs/laptop.md)**. Check the computer with `python3 scripts/laptop.py check`. The local dashboard and live discovery have separate startup commands.
+
 Phase 1 provides an offline evidence-routing lab. The React client calls a local FastAPI service. Each simulation runs a fresh LangGraph state machine over synthetic records with tracing disabled. It requests the original source, seeks independent support and stops after two lookups. Conflicts trigger review. Ready for analysis means the example passed a provenance check only.
 
 Phase 2 adds a [manual discovery engine](docs/discovery.md). The evidence lab still uses synthetic data. The API runs no model, scheduler or publication job. See [design and roadmap](docs/phase-0.md) and [foundation notes](docs/foundation.md).
@@ -12,7 +14,7 @@ Phase 5 adds [agent memory and recovery](docs/memory.md). The agent can reuse a 
 
 Phase 6 adds [offline evaluation results and instructions](docs/evaluation.md). Run `sh scripts/check-phase6.sh` against an initialized development database to check evidence dates, decisions, citations and duplicates. The local model trial uses separate private inputs.
 
-Phase 7 provides a [private HTTPS entry point and opt-in discovery worker](docs/operations.md). Run `sh scripts/check-phase7.sh` for the local acceptance suite. Scheduling and deployment are off by default. The development server below has no sign-in.
+Phase 7 provides a [private HTTPS entry point and opt-in discovery worker](docs/operations.md). Run `sh scripts/check-phase7.sh` for the local acceptance suite. Use `.venv/bin/python -m backend.preflight` to check the installed services before activation. Scheduling and deployment are off by default. The development server below has no sign-in.
 
 ## Local setup
 
@@ -42,7 +44,7 @@ With the local service running, use a Python environment with Playwright and sys
 
 For a new installation only, run `sh bootstrap.sh` from the project root with Docker Compose and OpenSSL available. This creates local secrets, initializes the database and applies migration 001. Never rerun on an existing installation. Start an initialized instance with `docker compose up -d --wait database`. Leave inference disabled.
 
-Run `PYTHONPATH=. .venv/bin/python tests/database_smoke.py` to check the restricted account and vector distance in a rolled-back transaction. The API health check reports database readiness separately from simulation availability.
+For the full agent, follow the instructions for [migration 002](docs/discovery.md#manual-discovery) and [migration 003](docs/intelligence.md#local-trial) in order after approval. Run `PYTHONPATH=. .venv/bin/python tests/database_smoke.py` to check the restricted account and vector distance in a rolled-back transaction. The API health check reports database readiness separately from simulation availability.
 
 See [Phase 3 architecture and local model trial](docs/intelligence.md). The trial runs separately from the synthetic evidence lab.
 

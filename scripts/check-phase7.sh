@@ -6,6 +6,7 @@ case "${1:-}" in
     ""|--model) ;;
     *) echo "Usage: sh scripts/check-phase7.sh [--model]" >&2; exit 2 ;;
 esac
+.venv/bin/ruff check scripts/laptop.py
 sh scripts/check-phase6.sh
 PYTHONPATH=. .venv/bin/python tests/worker_smoke.py "$@"
 .venv/bin/python -m backend.worker
