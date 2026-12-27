@@ -13,50 +13,141 @@ function points(n: number, at: (t: number) => number[]) {
 }
 
 export const Waves = memo(function Waves() {
+  // Orthographic sphere with a tilted coordinate grid and projected signal paths.
+  const r = 129;
+  const project = (lon: number, lat: number) => {
+    const x = r * Math.cos(lat) * Math.sin(lon),
+      y = r * Math.sin(lat);
+    return [x * 0.94 + y * 0.342, y * 0.94 - x * 0.342];
+  };
+  const routes = [
+    [0.1, 0.38, 1.3, -0.18],
+    [-0.96, -0.47, 0.1, 0.38],
+    [-0.96, -0.47, 0.77, -0.66],
+    [-1.22, 0.28, 0.1, 0.38],
+    [0.77, -0.66, 1.3, -0.18],
+    [-0.42, 0.82, 0.1, 0.38],
+    [0.77, -0.66, 0.1, 0.38],
+    [-0.96, -0.47, -1.22, 0.28],
+  ];
   return (
     <svg
       className="waves"
-      viewBox="0 0 650 220"
-      preserveAspectRatio="none"
+      viewBox="0 0 650 258"
       aria-hidden="true"
+      preserveAspectRatio="xMidYMid slice"
     >
       <defs>
-        <linearGradient id="tide">
-          <stop stopColor="#518aff" stopOpacity="0" />
-          <stop offset=".38" stopColor="#306aff" />
-          <stop offset=".74" stopColor="#6edfff" />
-          <stop offset="1" stopColor="#688aff" />
-        </linearGradient>
-        <pattern
-          id="ticks"
-          width="21"
-          height="21"
-          patternUnits="userSpaceOnUse"
-        >
-          <circle cx="1" cy="1" r=".85" fill="#98cfff" opacity=".27" />
+        <radialGradient id="atmosphere" cx=".33" cy=".38" r=".7">
+          <stop stopColor="#164795" stopOpacity=".36" />
+          <stop offset=".84" stopColor="#1168bb" stopOpacity=".45" />
+          <stop offset="1" stopColor="#54dbff" stopOpacity=".75" />
+        </radialGradient>
+        <radialGradient id="pulse">
+          <stop stopColor="#9ef8ff" />
+          <stop offset="1" stopColor="#00dffc" stopOpacity="0" />
+        </radialGradient>
+        <pattern id="mesh" width="23" height="23" patternUnits="userSpaceOnUse">
+          <path d="M23 0H0V23" stroke="#89cdff" fill="none" opacity=".16" />
+          <path d="M0 3V0H3" stroke="#ace6ff" opacity=".56" fill="none" />
         </pattern>
       </defs>
-      <rect width="650" height="220" fill="url(#ticks)" />
-      {seq(64).map((i) => {
-        const v = i / 63;
-        return (
-          <polyline
+      <rect width="650" height="258" fill="url(#mesh)" />
+      <g transform="translate(393 143)">
+        {[155, 186, 224].map((radius, i) => (
+          <circle
             key={i}
+            r={radius}
+            stroke="#63cfff"
+            strokeWidth=".75"
+            strokeDasharray={i === 1 ? "1 4" : "none"}
+            opacity=".4"
             fill="none"
-            stroke="url(#tide)"
-            strokeWidth=".92"
-            opacity={0.32 + v * 0.48}
-            points={points(130, (t) => [
-              650 * t,
-              152 +
-                v * 83 -
-                42 * Math.cos(9 * t - 2 * v) -
-                113 * Math.exp(-Math.pow((t - 0.82 + 0.18 * v) / 0.17, 2)) +
-                19 * Math.sin(13 * t + 5 * v),
-            ])}
           />
-        );
-      })}
+        ))}
+        <circle r={r} fill="url(#atmosphere)" stroke="#6feaff" />
+        <g stroke="#94e5ff" fill="none" strokeWidth=".56" opacity=".5">
+          {seq(23).map((i) => (
+            <polyline
+              key={i}
+              points={points(38, (t) =>
+                project((i - 11) * 0.132, (t - 0.5) * Math.PI),
+              )}
+            />
+          ))}
+          {seq(19).map((i) => (
+            <polyline
+              key={i}
+              points={points(40, (t) =>
+                project((t - 0.5) * Math.PI, (i - 9) * 0.155),
+              )}
+            />
+          ))}
+        </g>
+        {seq(58).map((i) => {
+          const lat = (i - 29) * 0.05;
+          const count = Math.round(74 * Math.cos(lat));
+          const dots = seq(count)
+            .map((j) => {
+              const lon = (j / count - 0.5) * Math.PI;
+              const f =
+                Math.sin(7 * lon + Math.cos(4 * lat)) +
+                Math.cos(8 * lat + 3 * lon) +
+                0.56 * Math.sin(17 * lon + 8 * lat) +
+                0.34 * Math.cos(31 * lat - 11 * lon);
+              if (f < 0.05) return "";
+              return (
+                "M" +
+                project(lon, lat)
+                  .map((v) => v.toFixed(1))
+                  .join(",") +
+                "h.1"
+              );
+            })
+            .join("");
+          return (
+            <path
+              key={i}
+              d={dots}
+              stroke="#8aebff"
+              opacity=".68"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          );
+        })}
+        <g fill="none" stroke="#6fdfff">
+          <ellipse rx="242" ry="54" transform="rotate(-21)" opacity=".8" />
+          <ellipse
+            rx="299"
+            ry="80"
+            transform="rotate(15)"
+            strokeDasharray="4 5"
+            opacity=".44"
+          />
+        </g>
+        {routes.map(([x, y, u, v], i) => {
+          const [a, b] = project(x, y),
+            [c, d] = project(u, v);
+          return (
+            <g key={i}>
+              <path
+                d={`M${a} ${b} Q${(a + c) / 2} ${Math.min(b, d) - 45} ${c} ${d}`}
+                fill="none"
+                stroke="#a1f9ff"
+                opacity=".85"
+              />
+              <circle cx={a} cy={b} r="16" fill="url(#pulse)" />
+              <circle cx={a} cy={b} r="3.4" fill="white" />
+            </g>
+          );
+        })}
+        <g stroke="#b4f6ff" opacity=".7" fill="none">
+          <path d="M-86 -40L-162 -89H-228m319 117 66 38h69M-220 50h24m-12 -12v24M179 -70h22m-11 -11v22" />
+          <circle cx="-208" cy="50" r="6" />
+          <circle cx="190" cy="-70" r="6" />
+        </g>
+      </g>
     </svg>
   );
 });

@@ -45,7 +45,7 @@ Stop the dashboard with Ctrl+C first. Confirm available storage, source terms, t
 python3 scripts/laptop.py live
 ```
 
-Type `SCAN` to confirm. This starts the local model, runs [readiness checks](operations.md#check-the-host-before-activation), opens the dashboard service and starts the worker. The first scan may start immediately. It contacts arXiv, Crossref, Hacker News and GitHub. After a successful or partial scan the agent waits 15 minutes, then assesses up to five leads. It may find no verified results. Use **Activity** to check progress and refresh the dashboard to load new results. The next scan is due six hours after the previous one started.
+Type `SCAN` to confirm. This starts the local model, runs [readiness checks](operations.md#check-the-host-before-activation), opens the dashboard service and starts the worker. The first scan may start immediately. It contacts Hacker News and the public GitHub metadata API for recent product announcements and releases. After a successful or partial scan the agent waits 15 minutes, then assesses up to five leads. Use **Launches** for preliminary scores. A batch may produce no qualifying launches. Use **Activity** to check progress and refresh the dashboard to load new results. The next scan is due six hours after the previous one started.
 
 ### Optional faster processing
 
@@ -55,7 +55,7 @@ For a large queue, start the live agent with the additional flag and type `SCAN`
 .venv/bin/python scripts/laptop.py live --backlog
 ```
 
-The discovery interval stays at six hours. The worker can run up to 16 batches of five in that interval, including the normal batch. Each extra batch considers only candidates with no previous assessment. It waits at least 20 minutes after the preceding batch finishes. Source limits, unavailable evidence, time spent on inference and interrupted runs can all reduce throughput. Extra research uses more CPU, battery and public API requests. Check **Activity** for the next queue check and the method counts. To return to one batch per scan, stop with Ctrl+C and restart with `live` alone.
+The discovery interval stays at six hours. The worker can run up to 16 batches of five in that interval, including the normal batch. Each extra batch considers only recent leads that have not been screened for a launch. It waits at least 20 minutes after the preceding batch finishes. Source limits, unavailable evidence, time spent on inference and interrupted runs can all reduce throughput. Extra research uses more CPU, battery and public API requests. Check **Activity** for the next queue check and the method counts. To return to one batch per scan, stop with Ctrl+C and restart with `live` alone.
 
 Leave the terminal open and computer awake. No task is installed at startup. Use Ctrl+C to stop the worker, model and dashboard. Allow active work to finish. Check scheduling with `.venv/bin/python -m backend.worker`. The local database stays available until you stop it separately with `docker compose stop database`. A later launch can restart it.
 

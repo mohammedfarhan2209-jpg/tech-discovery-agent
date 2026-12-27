@@ -1,6 +1,8 @@
 # Tech Discovery Agent
 
-Open **[Technologies](docs/dashboard.md#browse-the-full-queue)** to inspect every candidate and its latest decision. **[Ideas](docs/dashboard.md#explore-ideas-with-the-local-model)** lets you explore pairs, possible products and future scenarios using the local model.
+Find recently announced technology before broad adoption. The [Launches dashboard](docs/dashboard.md#launch-watchlist) shows the name, plain-language explanation, dated evidence, preliminary scores for opportunity, impact and future potential, and the biggest uncertainty. It ranks by opportunity by default. These estimates cannot predict adoption.
+
+The live worker screens Show HN and Launch HN posts plus recent public GitHub projects with a first observed release. The default window is 30 days. **Research** preserves earlier evidence reports and **Archive** contains the raw queue. Technology pairing and idea generation have been retired. No new database migration or dependency is needed.
 
 **[Set up the agent on a Windows laptop with WSL 2 or on Linux](docs/laptop.md)**. Check the computer with `python3 scripts/laptop.py check`. The local dashboard and live discovery have separate startup commands. For a large queue, [optional backlog processing](docs/laptop.md#optional-faster-processing) can assess fresh candidates between scans. **Activity** distinguishes screening, local model calls and reused analysis.
 

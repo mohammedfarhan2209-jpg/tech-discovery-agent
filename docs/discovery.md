@@ -14,7 +14,15 @@ docker compose exec -T database psql -X -v ON_ERROR_STOP=1 -U postgres -d discov
 
 Run one scan from the project root with `.venv/bin/python -m backend.discovery.engine`. This contacts four public services without account credentials and stores metadata locally. Do not expose the local API publicly. GET /api/discovery/status returns the latest run, last complete scan, source results, success and failure counts, earliest retry times, unverified candidate count and disabled scheduling state. The evidence lab remains independent. No endpoint starts a scan.
 
-## Sampling and dates
+## Scheduled launch discovery
+
+The laptop worker uses two existing public API hosts. It samples the 16 highest IDs from Show HN and six from new stories, retaining only recent Show HN or Launch HN posts. It checks the post again by ID and matches its title, URL and time before inference. A post without an external link can use the Hacker News discussion itself. The agent never follows submitted links.
+
+GitHub search samples up to 15 recently updated public projects created in the last 30 days with 5–1,000 stars and a description. It excludes forks, archived repositories and the owner's namespace. The agent rechecks the project metadata and requests the first two public releases. It requires exactly one visible release, a stable tag, a matching GitHub link and a publication date between creation and assessment. It never fetches repository files. Up to three GitHub leads fit the six-request research budget. Unlisted projects can be rechecked in a regular batch after 24 hours.
+
+The agent rejects common waitlist and update language, asks the local model to screen for an available product, and checks the name against the heading. A keyword overlap check rejects unrelated explanations but cannot verify every model claim. Recent announcements and first observed releases are proxies for a launch. This sampling favors developer tools and can miss products outside these feeds. Unknown scores remain unknown. Results are stored as reviews, separate from verified research.
+
+## Manual sampling and dates
 
 - arXiv reads cs.AI and one rotating topic per scan. RSS timestamps describe announcements. Matching IDs collapse cross-listings. Replacement announcements are accepted only with a pinned revision. If neither feed yields items, a fixed arXiv API query requests up to ten recent cs.AI submissions. It shares the arXiv request limit and accepts only versioned arXiv links updated within seven days. A completed fallback check sets a 24-hour checkpoint. Only metadata enters the discovery queue.
 - Anonymous GitHub search samples up to 15 machine learning repositories with over 100 stars, filtered to the last 90 days of creation and excluding the project owner's namespace. The first development scan used an unrestricted creation window. Release sampling reads up to 10 Ollama releases, excluding drafts and previews. Repository creation and release dates have distinct meanings.

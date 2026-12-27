@@ -265,10 +265,10 @@ def start(live, *, backlog=False):
     if (
         live
         and input(
-            "Scan public sources every six hours and process up to 16 batches of five "
+            "Scan Hacker News and public GitHub metadata for launches every six hours and process up to 16 batches of five "
             "with at least 20 minutes between batches while running? Type SCAN: "
             if backlog
-            else "Contact public discovery sources when due and assess up to five leads "
+            else "Check Hacker News and public GitHub metadata for launches when due and assess up to five leads "
             "every six hours while this window is open? Type SCAN: "
         )
         != "SCAN"

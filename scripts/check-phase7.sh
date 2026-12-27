@@ -9,6 +9,7 @@ esac
 .venv/bin/ruff check scripts/laptop.py
 sh scripts/check-phase6.sh
 PYTHONPATH=. .venv/bin/python tests/worker_smoke.py "$@"
+PYTHONPATH=. .venv/bin/python tests/launch_smoke.py "$@"
 .venv/bin/python -m backend.worker
 (cd frontend && npm test && npm run build)
 python3 tests/private_smoke.py

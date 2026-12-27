@@ -31,7 +31,6 @@ def login(client, token):
     "path",
     [
         "/api/discovery/status",
-        "/api/ideas",
         "/api/candidates",
         "/api/history/1",
         "/api/health",

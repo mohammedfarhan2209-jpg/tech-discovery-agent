@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 
 from ..db import connect
 from .network import Deferred, Fetch
-from .sources import COLLECTORS
+from .sources import COLLECTORS, LAUNCH_COLLECTORS
 
 
 def store(db, run, source, row):
@@ -137,7 +137,11 @@ def scan(db, client, collectors=COLLECTORS):
         db.execute("SELECT pg_advisory_unlock(8391201)")
 
 
-def manual(*, connection=None):
+def launch_scan(*, connection):
+    return manual(connection=connection, collectors=LAUNCH_COLLECTORS)
+
+
+def manual(*, connection=None, collectors=COLLECTORS):
     with (
         connect() if connection is None else nullcontext(connection) as db,
         httpx.Client(
@@ -148,7 +152,7 @@ def manual(*, connection=None):
             },
         ) as client,
     ):
-        return scan(db, client)
+        return scan(db, client, collectors)
 
 
 def schedule_due(now, last_started, hours):

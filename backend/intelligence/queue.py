@@ -53,7 +53,7 @@ def pending(db, limit, source=None, signals_only=False, fresh_only=False):
                   WHEN source='crossref' THEN 3 ELSE 4 END,
                   event_time DESC,external_id LIMIT 1
       ) o ON true
-      WHERE l.id IS NULL OR (NOT %s AND l.decision='review' AND
+      WHERE l.id IS NULL OR (NOT %s AND l.decision='review' AND NOT l.report ? 'launch_checked' AND
         (((l.report->>'classification'='emerging' OR
            (o.source='crossref' AND l.report->>'reason'='metadata only'
              AND l.report->>'primary_lookup' IS NULL)) AND l.report->>'version' IS DISTINCT FROM %s)

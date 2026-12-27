@@ -53,11 +53,11 @@ def test_browser(origin, token, pin):
             expect(page.get_by_role("alert")).to_be_visible()
             page.get_by_label("Access key").fill(token)
             page.get_by_role("button", name="Sign in").click()
-            expect(page.get_by_role("heading", name="Discovery feed")).to_be_visible()
+            expect(page.get_by_role("heading", name="New launches")).to_be_visible()
             expect(page.get_by_text("Manual mode", exact=False)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             assert "__Host-tda" not in page.evaluate("document.cookie")
-            page.get_by_role("link", name="Activity").click()
+            page.get_by_role("link", name="Activity", exact=True).click()
             expect(
                 page.get_by_text("Scans and assessments run manually.")
             ).to_be_visible()

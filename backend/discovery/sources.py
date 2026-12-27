@@ -222,3 +222,87 @@ def publication_matches(get, candidate):
         and work["published"]["date-parts"][0]
         == [candidate.when.year, candidate.when.month, candidate.when.day]
     )
+
+
+def announcements(get, state):
+    """Sample product announcements rather than treating general news as launches."""
+    seen = set(state.get("announcements", []))
+    ids = []
+    for feed, size in (("showstories", 16), ("newstories", 6)):
+        data = json.loads(get(f"/v0/{feed}.json", cache=False))
+        if not isinstance(data, list):
+            raise TypeError("invalid story list")
+        ids.extend(
+            sorted((i for i in data if type(i) is int and i > 0), reverse=True)[:size]
+        )
+    for key in dict.fromkeys(ids):
+        if key in seen:
+            continue
+        item = json.loads(get(f"/v0/item/{key}.json", cache=False))
+        try:
+            row = announcement(item, key, datetime.now(UTC))
+            if row:
+                yield row
+        except INVALID:
+            continue
+    state["announcements"] = list(dict.fromkeys(ids))
+
+
+def announcement(item, key, now):
+    if (
+        not item
+        or item.get("id") != key
+        or item.get("type") != "story"
+        or item.get("dead")
+        or item.get("deleted")
+        or not re.match(r"^(Show|Launch) HN:\s+", item.get("title", ""), re.IGNORECASE)
+    ):
+        return None
+    date = datetime.fromtimestamp(item["time"], UTC)
+    if not now - timedelta(days=30) <= date <= now:
+        return None
+    discussion = f"https://news.ycombinator.com/item?id={key}"
+    return lead(
+        str(key), item["title"], item.get("url") or discussion, date, "Software"
+    )
+
+
+def new_projects(get, state):
+    """A project is a lead only. The agent must check its releases separately."""
+    now = datetime.now(UTC)
+    start = (now - timedelta(days=30)).date()
+    path = (
+        f"/search/repositories?q=created:>={start}+stars:5..1000+fork:false"
+        "+archived:false+-user:mohammedfarhan2209-jpg&sort=updated&per_page=15"
+    )
+    data = get(path)
+    if data is None:
+        return
+    for repo in json.loads(data)["items"][:15]:
+        try:
+            name = repo["full_name"]
+            if (
+                repo.get("fork")
+                or repo.get("archived")
+                or repo.get("private")
+                or repo.get("disabled")
+                or not repo.get("description")
+                or name.lower().startswith("mohammedfarhan2209-jpg/")
+                or not re.fullmatch(r"[\w.-]+/[\w.-]+", name)
+                or not 5 <= repo["stargazers_count"] <= 1000
+            ):
+                continue
+            date = datetime.fromisoformat(repo["created_at"])
+            if now - timedelta(days=30) <= date <= now:
+                yield lead(
+                    str(repo["id"]),
+                    name,
+                    "https://github.com/" + name,
+                    date,
+                    "Software",
+                )
+        except INVALID:
+            continue
+
+
+LAUNCH_COLLECTORS = {"hn": announcements, "github": new_projects}

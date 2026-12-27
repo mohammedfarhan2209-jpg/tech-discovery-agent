@@ -1,11 +1,5 @@
 import { test, expect, vi, afterEach } from "vitest";
-import {
-  filterCatalog,
-  related,
-  loadCatalog,
-  link,
-  type Candidate,
-} from "./catalog";
+import { filterCatalog, loadCatalog, link, type Candidate } from "./catalog";
 
 const a: Candidate = {
   id: 1,
@@ -37,9 +31,10 @@ test("combines status, origin and text filters", () => {
   expect(filterCatalog([a, b, c], "all", "crossref", "METADATA")).toEqual([b]);
   expect(filterCatalog([a, b, c], "pending", "github", "")).toEqual([]);
 });
-test("related terms exclude rejected candidates and duplicate titles", () => {
-  expect(related([a, b, c, { ...a, id: 5 }], a)).toEqual([
-    { row: b, match: ["battery"] },
+test("filters launches by actual assessment method", () => {
+  const scored = { ...b, method: "model" as const };
+  expect(filterCatalog([a, scored, c], "all", "", "", "model")).toEqual([
+    scored,
   ]);
 });
 test("only the canonical HN discussion is linked", () => {

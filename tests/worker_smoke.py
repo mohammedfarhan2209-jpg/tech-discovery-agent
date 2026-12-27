@@ -19,6 +19,12 @@ from backend.intelligence.model import Local
 from backend.schedule_state import read_state, save_state
 
 
+def research_batch(*args, launches_only, **kwargs):
+    # Also preserve coverage of the manual paper analysis pipeline.
+    assert launches_only
+    return runner.batch(*args, **kwargs)
+
+
 def cycle(path, use_model):
     with connect() as db, db.transaction(force_rollback=True):
         # The adapter delegates queries and savepoints only. Worker autocommit
@@ -95,7 +101,12 @@ def cycle(path, use_model):
             patch("backend.discovery.network.time.sleep"),
         ):
             result = worker.step(
-                session, state, save, now + worker.QUIET, model_ready=lambda: True
+                session,
+                state,
+                save,
+                now + worker.QUIET,
+                model_ready=lambda: True,
+                assess=research_batch,
             )
             assert result == "complete" and read_state(path)["assessed"] == 1
             again = worker.step(

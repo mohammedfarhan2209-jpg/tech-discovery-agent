@@ -1,25 +1,12 @@
 import { useEffect, useState } from "react";
-import {
-  ArrowUpRight,
-  ChevronDown,
-  Search,
-  Lightbulb,
-  Layers,
-  X,
-  Copy,
-  Plus,
-  Check,
-} from "lucide-react";
+import { ArrowUpRight, ChevronDown, Search, Layers } from "lucide-react";
 import { History } from "./History";
-import { formatDate, getJSON, type Report } from "./data";
+import { formatDate, type Report } from "./data";
 import {
   type Candidate,
-  type Idea,
   sources,
   labels,
   methodLabels,
-  eligible,
-  related,
   link,
   filterCatalog,
   loadCatalog,
@@ -31,8 +18,6 @@ type Props = {
   revision: number;
   reports: Report[];
   open: (id: number) => void;
-  pair: number[];
-  changePair: (ids: number[]) => void;
 };
 const meaning: Record<string, string> = {
   "no supported primary source":
@@ -72,10 +57,8 @@ function References({ row }: { row: Candidate }) {
 }
 
 export function Research(props: Props) {
-  const { route, revision } = props;
-  const isIdeas = route === "ideas";
+  const { revision } = props;
   const [rows, setRows] = useState<Candidate[]>();
-  const [ideas, setIdeas] = useState<Idea[]>([]);
   const [failed, fail] = useState(false);
   const [retry, reload] = useState(0);
   useEffect(() => {
@@ -83,16 +66,9 @@ export function Research(props: Props) {
     const timeout = setTimeout(() => c.abort(), 30000);
     let active = true;
     fail(false);
-    Promise.all([
-      loadCatalog(c.signal),
-      isIdeas ? getJSON("/api/ideas", c.signal) : Promise.resolve([]),
-    ])
-      .then(([catalog, proposals]) => {
-        if (!Array.isArray(proposals)) throw Error();
-        if (active) {
-          setRows(catalog);
-          setIdeas(proposals);
-        }
+    loadCatalog(c.signal)
+      .then((catalog) => {
+        if (active) setRows(catalog);
       })
       .catch(() => {
         if (active) fail(true);
@@ -103,11 +79,11 @@ export function Research(props: Props) {
       clearTimeout(timeout);
       c.abort();
     };
-  }, [revision, retry, isIdeas]);
+  }, [revision, retry]);
   if (failed)
     return (
       <div role="alert" className="notice">
-        Could not load {isIdeas ? "ideas" : "technologies"}.{" "}
+        Could not load technologies.{" "}
         <button onClick={() => reload(retry + 1)}>Retry</button>
       </div>
     );
@@ -117,11 +93,7 @@ export function Research(props: Props) {
         Loading technologies…
       </p>
     );
-  return isIdeas ? (
-    <Ideas {...props} rows={rows} ideas={ideas} />
-  ) : (
-    <Catalog {...props} rows={rows} />
-  );
+  return <Catalog {...props} rows={rows} />;
 }
 
 function Catalog({
@@ -129,8 +101,6 @@ function Catalog({
   route,
   reports,
   open,
-  pair,
-  changePair,
 }: Props & { rows: Candidate[] }) {
   const status = route.split("/")[1] || "all";
   function setStatus(value: string) {
@@ -146,9 +116,6 @@ function Catalog({
   const counts: Record<string, number> = { all: rows.length };
   for (const row of rows) counts[row.status] = (counts[row.status] ?? 0) + 1;
   counts.assessed = rows.length - (counts.pending ?? 0);
-  const selected = pair.filter((id) =>
-    rows.some((r) => r.id === id && eligible(r)),
-  );
   return (
     <section className="catalog">
       <div className="tabs">
@@ -214,12 +181,6 @@ function Catalog({
           ))}
         </select>
         <span role="status">{filtered.length} results</span>
-        <a className="action" href="#ideas">
-          <Lightbulb size={16} />
-          {selected.length
-            ? `Explore pair (${selected.length}/2)`
-            : "Explore ideas"}
-        </a>
       </div>
       {!filtered.length ? (
         <div className="empty">
@@ -248,7 +209,6 @@ function Catalog({
             const report = reports.find(
               (x) => x.id === r.id && x.assessment_id === r.assessment_id,
             );
-            const picked = selected.includes(r.id);
             const primary = r.preliminary && link(r.preliminary.url);
             return (
               <details key={r.id} className="record">
@@ -306,25 +266,6 @@ function Catalog({
                         View analysis <ArrowUpRight size={15} />
                       </button>
                     )}
-                    {eligible(r) && (picked || selected.length < 2) ? (
-                      <button
-                        className="action"
-                        aria-pressed={picked}
-                        onClick={() =>
-                          changePair(
-                            picked
-                              ? selected.filter((id) => id !== r.id)
-                              : [...selected, r.id],
-                          )
-                        }
-                      >
-                        {picked ? <X size={15} /> : <Plus size={15} />}
-                        {picked ? "Remove from pair" : "Add to pair"}
-                      </button>
-                    ) : null}
-                    {selected.length > 0 && (
-                      <a href="#ideas">Explore ideas →</a>
-                    )}
                   </div>
                   {r.assessment_id && (
                     <History
@@ -345,231 +286,6 @@ function Catalog({
         <button className="more" onClick={() => show(limit + 20)}>
           Load more technologies
         </button>
-      )}
-    </section>
-  );
-}
-
-function Command({ ids }: { ids: number[] }) {
-  const [state, set] = useState("Copy command");
-  const command =
-    "cd ~/tech-discovery-agent && .venv/bin/python -m backend.intelligence.ideas " +
-    ids.join(" ");
-  return (
-    <div className="run-idea">
-      <p>
-        With the agent running in live mode, run this once in a second Ubuntu
-        terminal. Then click Refresh to see the local AI’s proposal.
-      </p>
-      <code>{command}</code>
-      <button
-        className="action"
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(command);
-            set("Copied");
-          } catch {
-            set("Select and copy the command above");
-          }
-        }}
-      >
-        {state === "Copied" ? <Check size={15} /> : <Copy size={15} />}
-        {state}
-      </button>
-    </div>
-  );
-}
-
-function Ideas({
-  rows,
-  ideas,
-  pair,
-  changePair,
-  reports,
-  open,
-}: Props & { rows: Candidate[]; ideas: Idea[] }) {
-  const [tab, choose] = useState("Combinations");
-  const options = rows.filter(eligible);
-  const selected = pair
-    .map((id) => options.find((r) => r.id === id))
-    .filter((r): r is Candidate => !!r);
-  const [first, second] = selected;
-  const matches = first && !second ? related(options, first) : [];
-  const combo = tab === "Combinations",
-    startup = tab === "Startup ideas";
-  const analysis = reports
-    .filter((r) =>
-      rows.some(
-        (row) => row.id === r.id && row.assessment_id === r.assessment_id,
-      ),
-    )
-    .filter((r) => {
-      const text = startup
-        ? r.analysis.business_hypothesis
-        : r.analysis.barrier;
-      return (
-        (text && text.toLowerCase() !== "unknown") ||
-        (!startup && r.verified && r.scores?.future_potential != null)
-      );
-    });
-  const shown = ideas.filter((i) => combo || i.proposal.plausible);
-  return (
-    <section className="ideas">
-      <div className="tabs">
-        {["Combinations", "Startup ideas", "Future outlook"].map((name) => (
-          <button
-            key={name}
-            aria-pressed={tab === name}
-            onClick={() => choose(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      <p className="hint">
-        These are hypotheses to investigate. A shared topic alone cannot
-        establish compatibility, demand or future success.
-      </p>
-      {combo && (
-        <div className="pair-box">
-          <h2>Combine two technologies</h2>
-          <p>
-            Choose two leads here or add them from{" "}
-            <a href="#technologies">Technologies</a>. Unassessed leads supply
-            only a title and category.
-          </p>
-          <div className="pair-select">
-            {[0, 1].map((i) => (
-              <label key={i}>
-                Technology {i + 1}
-                <select
-                  value={selected[i]?.id ?? ""}
-                  disabled={i === 1 && !first}
-                  onChange={(e) => {
-                    const next = selected.map((r) => r.id);
-                    next[i] = Number(e.target.value);
-                    changePair(next.filter(Boolean));
-                  }}
-                >
-                  <option value="">Choose a candidate</option>
-                  {options
-                    .filter((r) => r.id !== selected[1 - i]?.id)
-                    .map((r) => (
-                      <option key={r.id} value={r.id}>
-                        #{r.id} · {r.title}
-                      </option>
-                    ))}
-                </select>
-                {selected[i] && <small>{selected[i].title}</small>}
-              </label>
-            ))}
-          </div>
-          {matches.length > 0 && (
-            <div className="matches">
-              <b>Related titles</b>
-              {matches.map(({ row, match }) => (
-                <button
-                  key={row.id}
-                  onClick={() => changePair([first.id, row.id])}
-                >
-                  <Plus size={15} />
-                  {row.title} <small>Shared terms · {match.join(", ")}</small>
-                </button>
-              ))}
-            </div>
-          )}
-          {first && second && (
-            <Command
-              ids={[first.id, second.id]}
-              key={first.id + "-" + second.id}
-            />
-          )}
-        </div>
-      )}
-      <div className="concepts">
-        {shown.map((i) => {
-          const a = rows.find((r) => r.id === i.ids[0]),
-            b = rows.find((r) => r.id === i.ids[1]),
-            p = i.proposal;
-          if (!a || !b || !eligible(a) || !eligible(b)) return null;
-          return (
-            <section className="concept" key={i.ids.join("-")}>
-              <small>
-                Local AI · {p.plausible ? "Unverified idea" : "No clear fit"} ·{" "}
-                {formatDate(i.created)}
-              </small>
-              <h2>
-                {a.title} + {b.title}
-              </h2>
-              {p.plausible && (
-                <p>
-                  {combo
-                    ? p.combination + " " + p.opportunity
-                    : startup
-                      ? p.opportunity
-                      : p.outlook}
-                </p>
-              )}
-              <h3>Uncertainty</h3>
-              <p>{p.uncertainty}</p>
-              {p.plausible && (
-                <>
-                  <h3>How to test it</h3>
-                  <p>{p.experiment}</p>
-                </>
-              )}
-              {[a, b].map((r) => (
-                <div key={r.id}>
-                  <small>
-                    #{r.id} · {labels[r.status]}
-                  </small>
-                  <References row={r} />
-                </div>
-              ))}
-            </section>
-          );
-        })}
-        {!combo &&
-          analysis.map((r) => (
-            <section className="concept" key={r.id}>
-              <small>
-                From {r.verified ? "verified report" : "emerging signal"} ·{" "}
-                {startup ? "Business hypothesis" : "Adoption outlook"}
-              </small>
-              <h2>{r.title}</h2>
-              {!startup && r.verified && r.scores?.future_potential != null && (
-                <h3>Future potential · {r.scores.future_potential}/100</h3>
-              )}
-              <p>
-                {startup
-                  ? r.analysis.business_hypothesis
-                  : r.analysis.barrier &&
-                    r.analysis.barrier.toLowerCase() !== "unknown" &&
-                    "Barrier to adoption · " + r.analysis.barrier}
-              </p>
-              <button className="action" onClick={() => open(r.id)}>
-                View analysis <ArrowUpRight size={15} />
-              </button>
-            </section>
-          ))}
-      </div>
-      {!shown.length && (combo || !analysis.length) && (
-        <div className="empty">
-          <Lightbulb />
-          <h2>
-            {combo ? "No saved combinations yet" : "No supporting analysis yet"}
-          </h2>
-          <p>
-            {combo
-              ? "Choose a pair above to explore how they might work together."
-              : "Ideas appear here when a report or a pair provides enough detail."}
-          </p>
-          {!combo && (
-            <button onClick={() => choose("Combinations")}>
-              Explore combinations
-            </button>
-          )}
-        </div>
       )}
     </section>
   );

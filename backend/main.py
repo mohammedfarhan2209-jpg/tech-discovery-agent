@@ -14,7 +14,6 @@ from . import db
 from .discovery.status import report
 from .graph import Scenario, simulate
 from .intelligence.catalog import candidates
-from .intelligence.ideas import ideas
 from .intelligence.memory import timeline
 from .intelligence.queue import reports
 from .schedule_state import status as schedule_status
@@ -85,7 +84,6 @@ def build_app(access=None):
     api.get("/api/health")(health)
     api.get("/api/simulation/{case}")(simulation)
     api.get("/api/candidates")(candidates)
-    api.get("/api/ideas")(ideas)
     api.get("/api/history/{candidate_id}")(timeline)
     api.get("/api/discovery/status")(report)
     api.get("/api/intelligence/{kind}")(reports)

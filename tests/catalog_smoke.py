@@ -32,7 +32,6 @@ def check(browser, width):
         }
         for i in range(1, 83)
     ]
-    proposed = []
     fail = False
 
     def intercept(route):
@@ -55,12 +54,11 @@ def check(browser, width):
                 "emerging": [],
                 "verified": [],
                 "candidates": rows,
-                "ideas": proposed,
             }[key]
         )
 
     page.route("**/api/**", intercept)
-    page.goto("http://127.0.0.1:8011/")
+    page.goto("http://127.0.0.1:8011/#research")
     page.get_by_text("Browse all 82 candidates", exact=False).click()
     records = page.locator(".record")
     expect(records).to_have_count(20)
@@ -108,33 +106,11 @@ def check(browser, width):
     page.get_by_label("Search technologies").fill("test 82")
     expect(records).to_have_count(1)
     records.locator("summary").first.click()
-    page.get_by_text("Add to pair").click()
-    page.locator("nav").get_by_text("Ideas").click()
-    page.locator(".matches button").first.click()
-    expect(page.locator("code")).to_contain_text("backend.intelligence.ideas 82 81")
-    proposed.append(
-        {
-            "ids": [81, 82],
-            "created": STAMP,
-            "proposal": {
-                "plausible": True,
-                "combination": "Compare controllers.",
-                "opportunity": "Test an instrument for maintenance teams.",
-                "outlook": "Adoption may depend on cost.",
-                "uncertainty": "Capacity is unknown.",
-                "experiment": "Measure runtime.",
-            },
-        }
-    )
-    page.get_by_role("button", name="Refresh").click()
-    expect(page.locator(".concept")).to_contain_text("Measure runtime.")
-    page.get_by_text("Startup ideas").click()
-    expect(page.locator(".concept")).to_contain_text("maintenance teams")
-    page.get_by_text("Future outlook").click()
-    expect(page.locator(".concept")).to_contain_text("depend on cost")
-    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    expect(page.get_by_text("Add to pair")).to_have_count(0)
+    expect(page.get_by_text("Ideas", exact=True)).to_have_count(0)
+    page.locator("nav").get_by_text("Research").click()
     fail = True
-    page.locator("nav").get_by_text("Technologies").click()
+    page.locator("nav").get_by_text("Archive").click()
     expect(page.get_by_role("alert")).to_contain_text("Could not load")
     fail = False
     page.get_by_text("Retry").click()
@@ -142,7 +118,7 @@ def check(browser, width):
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     assert not errors, errors
     page.close()
-    print(width, "candidate filters, pairs, hypotheses and retry passed")
+    print(width, "candidate filters, evidence and retry passed")
 
 
 if __name__ == "__main__":

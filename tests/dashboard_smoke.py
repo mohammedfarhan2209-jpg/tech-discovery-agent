@@ -106,7 +106,7 @@ def check(browser, width):
         )
 
     page.route("**/api/**", data)
-    page.goto("http://127.0.0.1:8011/")
+    page.goto("http://127.0.0.1:8011/#research")
     cards = page.locator("article")
     expect(cards).to_have_count(2)
     page.get_by_placeholder("Search signals…").fill("DEMO")

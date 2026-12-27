@@ -13,7 +13,8 @@ import httpx
 import psycopg
 
 from .db import agent_ready, connect
-from .discovery.engine import manual, schedule_due
+from .discovery.engine import launch_scan, schedule_due
+from .intelligence.launches import RECENT
 from .intelligence.runner import batch
 from .main import settings
 from .schedule_state import STATE, exclusive, read_state, save_state, status
@@ -42,7 +43,15 @@ def ready():
 
 
 def step(
-    db, state, save, now, *, scan=manual, assess=batch, model_ready=ready, backlog=False
+    db,
+    state,
+    save,
+    now,
+    *,
+    scan=launch_scan,
+    assess=batch,
+    model_ready=ready,
+    backlog=False,
 ):
     """One decision, using a dedicated autocommit session held until disconnect."""
 
@@ -127,10 +136,9 @@ def step(
         state["backlog_due"] = due.isoformat()
         if now < due:
             return record("backlog_wait")
-        if not db.execute("""SELECT EXISTS (SELECT 1 FROM candidates c
-             WHERE NOT EXISTS (SELECT 1 FROM assessments a WHERE a.candidate_id=c.id))""").fetchone()[
-            0
-        ]:
+        if not db.execute(
+            RECENT + "SELECT EXISTS (SELECT 1 FROM recent WHERE NOT checked)"
+        ).fetchone()[0]:
             return record(previous, drained=True, backlog_due=None)
     if not finished or outcome not in ("complete", "partial"):
         return record("interrupted", assessment_due=None, result="interrupted")
@@ -147,7 +155,9 @@ def step(
         batches=count + 1,
     )
     start_time = monotonic()
-    result = assess("llama", limit=5, connection=db, fresh_only=extra)
+    result = assess(
+        "llama", limit=5, connection=db, fresh_only=extra, launches_only=True
+    )
     done = now + timedelta(seconds=monotonic() - start_time)
     phase = "partial" if result["deferred"] else "complete"
     due = done + BACKLOG_GAP

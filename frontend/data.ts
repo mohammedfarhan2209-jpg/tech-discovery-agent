@@ -30,7 +30,27 @@ export type Report = {
     >;
   };
 };
+export type Axis = "opportunity" | "impact" | "future_potential";
+export type Launch = {
+  id: number;
+  name: string;
+  explanation: string;
+  uncertainty: string;
+  overall: number | null;
+  evaluated_at: string;
+  source: {
+    kind: string;
+    date: string;
+    heading: string;
+    description: string;
+    detail?: string;
+    attention: number | null;
+    url: string;
+  };
+  ratings: Record<Axis, { value: number | null; reason: string }>;
+};
 export type Health = {
+  launches?: { as_of: string; total: number; waiting: number; items: Launch[] };
   methods?: Record<"screening" | "model" | "memory" | "unknown", number>;
   scheduled?: boolean;
   next_scan?: string | null;

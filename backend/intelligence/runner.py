@@ -16,6 +16,7 @@ from ..discovery.network import MAX_ATTEMPTS, Deferred, Fetch
 from ..main import settings
 from .agent import assess, stop
 from .audit import citation_hash, digest, recalculate
+from .launches import assess_launch, pending_launches
 from .memory import recall
 from .model import Local
 from .policy import (
@@ -313,6 +314,7 @@ def batch(
     *,
     connection=None,
     fresh_only=False,
+    launches_only=False,
 ):
     if not 1 <= limit <= 5:
         raise ValueError
@@ -329,11 +331,15 @@ def batch(
         db.autocommit = True
         if not db.execute("SELECT pg_try_advisory_lock(8391201)").fetchone()[0]:
             raise RuntimeError("scan in progress")
-        rows = pending(db, limit, source, signals_only, fresh_only)
+        rows = (
+            pending_launches(db, limit, fresh_only)
+            if launches_only
+            else pending(db, limit, source, signals_only, fresh_only)
+        )
         tools = Tools(db, client, rows)
         assessed = 0
         for cid, *row, previous in rows:
-            if not tools.can_start(row[0], row[3]):
+            if not launches_only and not tools.can_start(row[0], row[3]):
                 print(
                     json.dumps(
                         {
@@ -348,15 +354,20 @@ def batch(
             model = Local(provider)
             now = datetime.now(UTC)
             try:
-                result = analyze(
-                    row,
-                    tools,
-                    model,
-                    now,
-                    settings.threshold,
-                    previous=previous,
-                    memory=partial(recall, db, cid) if previous is not None else None,
-                )
+                if launches_only:
+                    result = assess_launch(row, tools, model, now)
+                else:
+                    result = analyze(
+                        row,
+                        tools,
+                        model,
+                        now,
+                        settings.threshold,
+                        previous=previous,
+                        memory=partial(recall, db, cid)
+                        if previous is not None
+                        else None,
+                    )
                 data = checked_report(result, settings.threshold, now)
             except (
                 httpx.HTTPError,
@@ -364,6 +375,8 @@ def batch(
                 ValueError,
                 KeyError,
                 IndexError,
+                AttributeError,
+                OverflowError,
                 TypeError,
                 ParseError,
             ) as err:

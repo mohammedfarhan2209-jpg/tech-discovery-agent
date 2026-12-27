@@ -11,38 +11,48 @@ PROJECT = re.compile(r"([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9_.-]{1,100})")
 EXCLUDED = "mohammedfarhan2209-jpg"
 
 
+def public_project(row, get):
+    source, key, title, url, event = row
+    if source != "github" or not re.fullmatch(r"[1-9][0-9]{0,18}", key):
+        return None
+    match = PROJECT.fullmatch(title)
+    if (
+        not match
+        or match[1].lower() == EXCLUDED
+        or match[2] in {".", ".."}
+        or url != "https://github.com/" + title
+    ):
+        return None
+    repo = json.loads(get("github", "/repos/" + title))
+    if (
+        str(repo["id"]) != key
+        or repo["full_name"] != title
+        or repo["html_url"] != url
+        or repo["owner"]["login"] != match[1]
+        or repo["private"] is not False
+        or repo["archived"]
+        or repo["fork"]
+        or repo.get("disabled")
+        or datetime.fromisoformat(repo["created_at"]) != event
+    ):
+        return None
+    return repo
+
+
 def software(row, get):
     source, key, title, url, event = row
     if source != "github":
         return None
     if re.fullmatch(r"[1-9][0-9]{0,18}", key):
-        match = PROJECT.fullmatch(title)
-        if (
-            not match
-            or match[1].lower() == EXCLUDED
-            or match[2] in {".", ".."}
-            or url != "https://github.com/" + title
-        ):
-            return None
-        repo = json.loads(get("github", "/repos/" + title))
-        if (
-            str(repo["id"]) != key
-            or repo["full_name"] != title
-            or repo["html_url"] != url
-            or repo["owner"]["login"] != match[1]
-            or repo["private"] is not False
-            or repo["archived"]
-            or repo["fork"]
-            or repo.get("disabled")
-            or datetime.fromisoformat(repo["created_at"]) != event
-        ):
+        repo = public_project(row, get)
+        if not repo:
             return None
         # Creation time does not establish a feature launch or announcement.
         return Document(
             title=title,
             url=url,
             date=event,
-            authors=[match[1]],
+            authors=[repo["owner"]["login"]],
             body="",
             kind="metadata",
         )

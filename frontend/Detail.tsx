@@ -17,7 +17,7 @@ export function Save({
   saved,
   toggle,
 }: {
-  item: Report;
+  item: Pick<Report, "title">;
   saved: boolean;
   toggle: () => void;
 }) {

@@ -9,7 +9,7 @@ import {
   CircleAlert,
   Compass,
   Layers,
-  Lightbulb,
+  Telescope,
   FlaskConical,
   RefreshCw,
   Search,
@@ -32,13 +32,15 @@ import {
   type Report,
 } from "./data";
 import "./style.css";
+import { LaunchBoard } from "./LaunchBoard";
+import "./launch.css";
 import { Research } from "./Catalog";
 import { sources as names } from "./catalog";
 
 const navigation = [
-  ["discover", "Discover", Compass],
-  ["technologies", "Technologies", Layers],
-  ["ideas", "Ideas", Lightbulb],
+  ["discover", "Launches", Compass],
+  ["research", "Research", Telescope],
+  ["technologies", "Archive", Layers],
   ["saved", "Saved", Bookmark],
   ["activity", "Activity", Activity],
 ] as const;
@@ -50,7 +52,9 @@ function route() {
     )
   )
     return key;
-  return ["ideas", "lab", "activity", "saved"].includes(key) ? key : "discover";
+  return ["research", "lab", "activity", "saved"].includes(key)
+    ? key
+    : "discover";
 }
 
 const phases: Record<string, string> = {
@@ -108,7 +112,16 @@ function ActivityPage({ health: h }: { health: Health }) {
           </tbody>
         </table>
       </div>
-      <h2>Assessment queue</h2>
+      {h.launches && (
+        <>
+          <h2>Launch screening · last 30 days</h2>
+          <p>
+            {h.launches.items.length} listed · {h.launches.waiting} awaiting
+            checks · {h.launches.total} recent leads
+          </p>
+        </>
+      )}
+      <h2>All archived leads</h2>
       <p>
         <a href="#technologies/pending">
           {h.counts.pending} awaiting assessment
@@ -158,7 +171,10 @@ function ActivityPage({ health: h }: { health: Health }) {
       ) : (
         <p>Scans and assessments run manually.</p>
       )}
-      <p>Refresh reads the latest stored results.</p>
+      <p>
+        The scheduled agent checks Hacker News announcements and recent GitHub
+        projects. Older research stays in the archive.
+      </p>
     </section>
   );
 }
@@ -172,9 +188,8 @@ function readSaved(): number[] {
 }
 function Dashboard() {
   const [page, setPage] = useState(route);
-  const [pair, changePair] = useState<number[]>([]);
   const catalog = page.startsWith("technologies");
-  const research = catalog || page === "ideas";
+  const research = catalog;
   const [snapshot, setSnapshot] = useState<{
     health: Health;
     items: Report[];
@@ -251,22 +266,50 @@ function Dashboard() {
       control.abort();
     };
   }, [revision, page === "lab"]);
+  useEffect(() => {
+    if (!snapshot?.health.scheduled || !["discover", "activity"].includes(page))
+      return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !busy)
+        refresh((v) => v + 1);
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [page, snapshot?.health.scheduled, busy]);
   if (page === "lab") return <Lab />;
   const health = snapshot?.health;
   const items = snapshot?.items ?? [];
+  const launches = health?.launches;
+  const savedLaunches =
+    launches?.items.filter((r) => saved.includes(r.id)) ?? [];
   const bookmarked = items.filter((r) => saved.includes(r.id));
   const feed = page === "saved" ? bookmarked : items;
   const filtered = filterReports(feed, filters);
   const current = items.find((r) => r.id === selected);
   const counts = health?.counts;
   const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : 0;
-  const stats = [
-    ["Candidates", total],
-    ["Processed", total - (counts?.pending ?? 0)],
-    ["Emerging", counts?.emerging],
-    ["Verified", counts?.verified],
-  ];
-  const noResults = !feed.length && page === "discover";
+  const savedTotal = bookmarked.length + savedLaunches.length;
+  const stats =
+    page === "discover"
+      ? [
+          ["Launches", launches?.items.length ?? 0],
+          ["Screened", (launches?.total ?? 0) - (launches?.waiting ?? 0)],
+          ["Queued", launches?.waiting ?? 0],
+          [
+            "Last 24h",
+            launches?.items.filter(
+              (i) =>
+                Date.parse(i.source.date) >=
+                Date.parse(launches.as_of) - 86400000,
+            ).length ?? 0,
+          ],
+        ]
+      : [
+          ["Candidates", total],
+          ["Processed", total - (counts?.pending ?? 0)],
+          ["Emerging", counts?.emerging],
+          ["Verified", counts?.verified],
+        ];
+  const noResults = !feed.length && page === "research";
   const hasFilter = !!(filters.date || filters.high || filters.category);
   const failed = health?.sources.filter((s) => s.error) ?? [];
   const scan = health?.latest;
@@ -310,9 +353,7 @@ function Dashboard() {
               >
                 <Icon size={17} />
                 {label}
-                {id === "saved" && !!bookmarked.length && (
-                  <b>{bookmarked.length}</b>
-                )}
+                {id === "saved" && !!savedTotal && <b>{savedTotal}</b>}
               </a>
             ))}
           </nav>
@@ -340,16 +381,17 @@ function Dashboard() {
         <section className="hero">
           <Waves />
           <div className="intro">
+            <div className="kicker">Technology intelligence</div>
             <h1>
               {catalog
-                ? "All technologies"
-                : page === "ideas"
-                  ? "Technology ideas"
+                ? "Candidate archive"
+                : page === "research"
+                  ? "Research reports"
                   : page === "activity"
                     ? "Agent activity"
                     : page === "saved"
-                      ? "Saved signals"
-                      : "Discovery feed"}
+                      ? "Saved items"
+                      : "New launches"}
             </h1>
             <div className="scan">
               <i
@@ -376,15 +418,22 @@ function Dashboard() {
           <div className="stats">
             {stats.map(([name, value], i) => (
               <div key={name}>
-                <a
-                  href={
-                    "#technologies" +
-                    ["", "/assessed", "/emerging", "/verified"][i]
-                  }
-                >
-                  <strong>{health ? value : "—"}</strong>
-                  {name}
-                </a>
+                {page === "discover" ? (
+                  <span>
+                    <strong>{health ? value : "—"}</strong>
+                    {name}
+                  </span>
+                ) : (
+                  <a
+                    href={
+                      "#technologies" +
+                      ["", "/assessed", "/emerging", "/verified"][i]
+                    }
+                  >
+                    <strong>{health ? value : "—"}</strong>
+                    {name}
+                  </a>
+                )}
               </div>
             ))}
           </div>
@@ -428,209 +477,233 @@ function Dashboard() {
             reports={items}
             open={select}
             revision={revision}
-            pair={pair}
-            changePair={changePair}
           />
         )}
-        {health && !research && page !== "activity" && (
-          <>
-            <div className="toolbar">
-              <div className="tabs">
-                {["all", "emerging", "verified"].map((kind) => (
-                  <button
-                    key={kind}
-                    aria-pressed={filters.kind === kind}
-                    onClick={() => update({ kind })}
-                  >
-                    {kind === "all"
-                      ? "All signals"
-                      : kind === "verified"
-                        ? "Verified"
-                        : "Emerging"}
-                    <b>
-                      {kind === "all"
-                        ? feed.length
-                        : feed.filter(
-                            (r) => r.verified === (kind === "verified"),
-                          ).length}
-                    </b>
-                  </button>
-                ))}
-              </div>
-              <div className="controls">
-                <label className="search">
-                  <Search size={17} />
-                  <input
-                    type="text"
-                    ref={search}
-                    placeholder="Search signals…"
-                    aria-label="Search signals"
-                    value={filters.query}
-                    onChange={(e) => update({ query: e.target.value })}
-                  />
-                  {filters.query && (
+        {health &&
+          (page === "discover" ||
+            (page === "saved" && savedLaunches.length > 0)) && (
+            <LaunchBoard
+              key={page}
+              items={page === "saved" ? savedLaunches : (launches?.items ?? [])}
+              saved={saved}
+              toggle={toggle}
+              waiting={launches?.waiting ?? 0}
+              health={health}
+              isSaved={page === "saved"}
+            />
+          )}
+        {health &&
+          (page === "research" ||
+            (page === "saved" &&
+              (bookmarked.length > 0 || savedLaunches.length === 0))) && (
+            <>
+              <div className="toolbar">
+                <div className="tabs">
+                  {["all", "emerging", "verified"].map((kind) => (
                     <button
-                      className="icon"
-                      aria-label="Clear search"
-                      onClick={() => {
-                        update({ query: "" });
-                        search.current?.focus();
-                      }}
+                      key={kind}
+                      aria-pressed={filters.kind === kind}
+                      onClick={() => update({ kind })}
                     >
-                      <X size={16} />
+                      {kind === "all"
+                        ? "All signals"
+                        : kind === "verified"
+                          ? "Verified"
+                          : "Emerging"}
+                      <b>
+                        {kind === "all"
+                          ? feed.length
+                          : feed.filter(
+                              (r) => r.verified === (kind === "verified"),
+                            ).length}
+                      </b>
+                    </button>
+                  ))}
+                </div>
+                <div className="controls">
+                  <label className="search">
+                    <Search size={17} />
+                    <input
+                      type="text"
+                      ref={search}
+                      placeholder="Search signals…"
+                      aria-label="Search signals"
+                      value={filters.query}
+                      onChange={(e) => update({ query: e.target.value })}
+                    />
+                    {filters.query && (
+                      <button
+                        className="icon"
+                        aria-label="Clear search"
+                        onClick={() => {
+                          update({ query: "" });
+                          search.current?.focus();
+                        }}
+                      >
+                        <X size={16} />
+                      </button>
+                    )}
+                  </label>
+                  <button
+                    className="filter"
+                    aria-expanded={open}
+                    data-active={hasFilter}
+                    onClick={() => expand((v) => !v)}
+                  >
+                    <SlidersHorizontal size={16} /> Filters {hasFilter && "•"}
+                    <ChevronDown size={14} />
+                  </button>
+                </div>
+              </div>
+              {open && (
+                <div className="filters">
+                  <label>
+                    Category
+                    <select
+                      value={filters.category}
+                      onChange={(e) => update({ category: e.target.value })}
+                    >
+                      <option value="">All categories</option>
+                      {[...new Set(feed.map((i) => i.category))]
+                        .sort()
+                        .map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    Discovery date
+                    <input
+                      type="date"
+                      value={filters.date}
+                      onChange={(e) => update({ date: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Sort by
+                    <select
+                      value={filters.sort}
+                      onChange={(e) => update({ sort: e.target.value })}
+                    >
+                      <option value="new">Newest first</option>
+                      <option value="old">Oldest first</option>
+                      <option value="impact">Highest impact</option>
+                    </select>
+                  </label>
+                  <label className="high">
+                    <input
+                      type="checkbox"
+                      checked={filters.high}
+                      onChange={(e) => update({ high: e.target.checked })}
+                    />
+                    Impact ≥ 75
+                  </label>
+                  <button onClick={() => update(defaults)}>
+                    Reset filters
+                  </button>
+                </div>
+              )}
+              {page === "saved" && (
+                <p className="hint">
+                  Saved in this browser. Only currently available reports appear
+                  here.
+                </p>
+              )}
+              {!filtered.length && (
+                <div className="empty">
+                  {filters.kind === "verified" ? (
+                    <CheckCircle2 />
+                  ) : (
+                    <Bookmark />
+                  )}
+                  <h2>
+                    {!feed.length && page === "saved"
+                      ? "No saved signals"
+                      : noResults
+                        ? "No signals available yet"
+                        : filters.kind === "verified" &&
+                            !feed.some((r) => r.verified)
+                          ? "No verified discoveries yet"
+                          : "No matching signals"}
+                  </h2>
+                  <p>
+                    {!feed.length && page === "saved"
+                      ? "Use the bookmark on a signal to save it here."
+                      : noResults
+                        ? total
+                          ? "Browse the candidate list to see what the agent collected and why it made each decision."
+                          : "New signals will appear here after the agent finds supporting evidence."
+                        : filters.kind === "verified"
+                          ? "Verification requires independent evidence and a passing score."
+                          : "Try a different search or reset the filters."}
+                  </p>
+                  {noResults ? (
+                    total ? (
+                      <a href="#technologies">
+                        Browse all {total} candidates →
+                      </a>
+                    ) : (
+                      <a href="#activity">Check source activity</a>
+                    )
+                  ) : page === "saved" && !feed.length ? (
+                    <a href="#research">Browse signals</a>
+                  ) : (
+                    <button onClick={() => update(defaults)}>
+                      Show all signals
                     </button>
                   )}
-                </label>
-                <button
-                  className="filter"
-                  aria-expanded={open}
-                  data-active={hasFilter}
-                  onClick={() => expand((v) => !v)}
-                >
-                  <SlidersHorizontal size={16} /> Filters {hasFilter && "•"}
-                  <ChevronDown size={14} />
+                </div>
+              )}
+              <div className="cards">
+                {filtered.slice(0, limit).map((r) => (
+                  <article key={r.id}>
+                    <button
+                      className="read"
+                      aria-label={"Open " + r.title}
+                      onClick={() => select(r.id)}
+                    >
+                      <div className="visual">
+                        <Cover id={r.id} />
+                        <Badge verified={r.verified} />
+                      </div>
+                      <div className="copy">
+                        <div className="meta">
+                          <FileText size={14} />
+                          {r.evidence[0]?.url.includes("arxiv.org/")
+                            ? "arXiv"
+                            : r.evidence[0]?.url.includes("github.com/")
+                              ? "GitHub"
+                              : "Research"}{" "}
+                          <span>•</span> {r.category} <span>•</span>{" "}
+                          {formatDate(r.discovered)}
+                        </div>
+                        <h2>{r.title}</h2>
+                        <p>{r.analysis.explanation}</p>
+                        <div className="view">
+                          View analysis <ArrowUpRight size={16} />
+                          {r.verified && (
+                            <strong>
+                              {r.scores?.overall.toFixed(1)} / 100
+                            </strong>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                    <Save
+                      item={r}
+                      saved={saved.includes(r.id)}
+                      toggle={() => toggle(r.id)}
+                    />
+                  </article>
+                ))}
+              </div>
+              {limit < filtered.length && (
+                <button className="more" onClick={() => show(limit + 12)}>
+                  Load more
                 </button>
-              </div>
-            </div>
-            {open && (
-              <div className="filters">
-                <label>
-                  Category
-                  <select
-                    value={filters.category}
-                    onChange={(e) => update({ category: e.target.value })}
-                  >
-                    <option value="">All categories</option>
-                    {[...new Set(feed.map((i) => i.category))]
-                      .sort()
-                      .map((c) => (
-                        <option key={c}>{c}</option>
-                      ))}
-                  </select>
-                </label>
-                <label>
-                  Discovery date
-                  <input
-                    type="date"
-                    value={filters.date}
-                    onChange={(e) => update({ date: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Sort by
-                  <select
-                    value={filters.sort}
-                    onChange={(e) => update({ sort: e.target.value })}
-                  >
-                    <option value="new">Newest first</option>
-                    <option value="old">Oldest first</option>
-                    <option value="impact">Highest impact</option>
-                  </select>
-                </label>
-                <label className="high">
-                  <input
-                    type="checkbox"
-                    checked={filters.high}
-                    onChange={(e) => update({ high: e.target.checked })}
-                  />
-                  Impact ≥ 75
-                </label>
-                <button onClick={() => update(defaults)}>Reset filters</button>
-              </div>
-            )}
-            {page === "saved" && (
-              <p className="hint">
-                Saved in this browser. Only currently available reports appear
-                here.
-              </p>
-            )}
-            {!filtered.length && (
-              <div className="empty">
-                {filters.kind === "verified" ? <CheckCircle2 /> : <Bookmark />}
-                <h2>
-                  {!feed.length && page === "saved"
-                    ? "No saved signals"
-                    : noResults
-                      ? "No signals available yet"
-                      : filters.kind === "verified" &&
-                          !feed.some((r) => r.verified)
-                        ? "No verified discoveries yet"
-                        : "No matching signals"}
-                </h2>
-                <p>
-                  {!feed.length && page === "saved"
-                    ? "Use the bookmark on a signal to save it here."
-                    : noResults
-                      ? total
-                        ? "Browse the candidate list to see what the agent collected and why it made each decision."
-                        : "New signals will appear here after the agent finds supporting evidence."
-                      : filters.kind === "verified"
-                        ? "Verification requires independent evidence and a passing score."
-                        : "Try a different search or reset the filters."}
-                </p>
-                {noResults ? (
-                  total ? (
-                    <a href="#technologies">Browse all {total} candidates →</a>
-                  ) : (
-                    <a href="#activity">Check source activity</a>
-                  )
-                ) : page === "saved" && !feed.length ? (
-                  <a href="#discover">Browse signals</a>
-                ) : (
-                  <button onClick={() => update(defaults)}>
-                    Show all signals
-                  </button>
-                )}
-              </div>
-            )}
-            <div className="cards">
-              {filtered.slice(0, limit).map((r) => (
-                <article key={r.id}>
-                  <button
-                    className="read"
-                    aria-label={"Open " + r.title}
-                    onClick={() => select(r.id)}
-                  >
-                    <div className="visual">
-                      <Cover id={r.id} />
-                      <Badge verified={r.verified} />
-                    </div>
-                    <div className="copy">
-                      <div className="meta">
-                        <FileText size={14} />
-                        {r.evidence[0]?.url.includes("arxiv.org/")
-                          ? "arXiv"
-                          : r.evidence[0]?.url.includes("github.com/")
-                            ? "GitHub"
-                            : "Research"}{" "}
-                        <span>•</span> {r.category} <span>•</span>{" "}
-                        {formatDate(r.discovered)}
-                      </div>
-                      <h2>{r.title}</h2>
-                      <p>{r.analysis.explanation}</p>
-                      <div className="view">
-                        View analysis <ArrowUpRight size={16} />
-                        {r.verified && (
-                          <strong>{r.scores?.overall.toFixed(1)} / 100</strong>
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                  <Save
-                    item={r}
-                    saved={saved.includes(r.id)}
-                    toggle={() => toggle(r.id)}
-                  />
-                </article>
-              ))}
-            </div>
-            {limit < filtered.length && (
-              <button className="more" onClick={() => show(limit + 12)}>
-                Load more
-              </button>
-            )}
-          </>
-        )}
+              )}
+            </>
+          )}
       </main>
       {current && (
         <Detail

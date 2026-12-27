@@ -36,19 +36,6 @@ export type Candidate = {
   status: Status;
   sources: { name: string; date: string; url: string | null }[];
 };
-export type Idea = {
-  ids: [number, number];
-  created: string;
-  proposal: {
-    plausible: boolean;
-    combination: string;
-    opportunity: string;
-    outlook: string;
-    uncertainty: string;
-    experiment: string;
-  };
-};
-
 export function link(url: string | null) {
   if (!url) return;
   if (/^https:\/\/news\.ycombinator\.com\/item\?id=\d+$/.test(url)) return url;
@@ -105,33 +92,4 @@ export function filterCatalog(
           .toLowerCase()
           .includes(term)),
   );
-}
-
-export function eligible(r: Candidate) {
-  return r.status !== "rejected" && r.reason !== "score audit failed";
-}
-
-const generic = new Set(
-  "with from using that these based through learning models large model approach toward towards language analysis study system systems design data method methods review novel applications".split(
-    " ",
-  ),
-);
-function keywords(r: Candidate) {
-  return new Set(
-    (r.title.toLowerCase().match(/[a-z][a-z0-9]{3,}/g) ?? []).filter(
-      (t) => !generic.has(t),
-    ),
-  );
-}
-export function related(rows: Candidate[], first: Candidate) {
-  const terms = keywords(first);
-  return rows
-    .filter((r) => r.id !== first.id && eligible(r) && r.title !== first.title)
-    .map((r) => ({
-      row: r,
-      match: [...keywords(r)].filter((t) => terms.has(t)),
-    }))
-    .filter((entry) => entry.match.length > 0)
-    .sort((a, b) => b.match.length - a.match.length || b.row.id - a.row.id)
-    .slice(0, 3);
 }

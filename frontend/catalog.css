@@ -9,17 +9,14 @@
     text-underline-offset: 4px;
   }
   .activity a,
-  .catalog a,
-  .ideas a {
+  .catalog a {
     color: var(--blue);
     font-weight: 550;
   }
-  .catalog,
-  .ideas {
+  .catalog {
     padding-bottom: 32px;
   }
-  .catalog .tabs,
-  .ideas .tabs {
+  .catalog .tabs {
     flex-wrap: wrap;
     gap: 5px;
     justify-content: flex-start;
@@ -31,8 +28,7 @@
   .actions,
   .action,
   .references,
-  .record > summary,
-  .matches button {
+  .record > summary {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -66,9 +62,7 @@
   .action:hover {
     background: #dae3ff;
   }
-  .records,
-  .pair-box,
-  .concept {
+  .records {
     border: 1px solid var(--border);
     background: white;
     border-radius: 16px;
@@ -106,7 +100,6 @@
     margin-top: 4px;
   }
   .catalog small,
-  .ideas small,
   .stamp {
     font-size: 13px;
     color: var(--muted);
@@ -163,90 +156,6 @@
   .catalog .more {
     padding: 0 18px;
   }
-  .pair-box,
-  .concept {
-    padding: 24px;
-    overflow-wrap: anywhere;
-  }
-  .ideas h2 {
-    font-size: 20px;
-    letter-spacing: -0.45px;
-    line-height: 1.35;
-  }
-  .ideas h3 {
-    font-size: 15px;
-    margin-top: 16px;
-  }
-  .ideas p {
-    font-size: 14px;
-    color: #50607d;
-    margin: 8px 0 16px;
-  }
-  .ideas .hint {
-    margin: 14px 0 22px;
-  }
-  .pair-select,
-  .concepts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
-  .pair-select label,
-  .matches {
-    font-weight: 600;
-    font-size: 14px;
-  }
-  .pair-select small {
-    display: block;
-    margin-top: 8px;
-    font-weight: 400;
-  }
-  .pair-select select {
-    display: block;
-    width: 100%;
-    margin-top: 6px;
-    background: #f8faff;
-    border: 1px solid #d9e0ee;
-    border-radius: 9px;
-    height: 44px;
-    padding: 0 9px;
-    font-weight: 400;
-    text-overflow: ellipsis;
-  }
-  .matches,
-  .run-idea {
-    margin-top: 20px;
-    padding: 16px;
-    border-radius: 12px;
-    background: #f5f8ff;
-  }
-  .matches button {
-    text-align: left;
-    font-weight: 500;
-    width: 100%;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--border);
-    color: var(--blue);
-  }
-  .matches small {
-    margin-left: auto;
-    min-width: 110px;
-  }
-  .run-idea code {
-    display: block;
-    margin-bottom: 12px;
-    padding: 12px;
-    background: #17294c;
-    color: white;
-    border-radius: 8px;
-  }
-  .concept small {
-    display: block;
-    margin-bottom: 8px;
-  }
-  .concept {
-    margin-bottom: 0;
-  }
 }
 @media (max-width: 1050px) {
   .dashboard nav {
@@ -283,8 +192,7 @@
     nav b {
       display: none;
     }
-    .catalog .tabs button,
-    .ideas .tabs button {
+    .catalog .tabs button {
       font-size: 12px;
       padding: 7px;
     }
@@ -315,20 +223,8 @@
     .state {
       justify-self: start;
     }
-    .inside,
-    .pair-box,
-    .concept {
+    .inside {
       padding: 15px;
-    }
-    .pair-select,
-    .concepts {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .matches button {
-      flex-wrap: wrap;
-    }
-    .matches small {
-      margin-left: 0;
     }
   }
 }
